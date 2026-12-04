@@ -10,6 +10,7 @@ import type {
   TeamKpiUnit,
   VelocityAlert,
 } from '../types/merchant';
+import { sanitizeWebsiteField } from './urlSecurity';
 
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
@@ -111,7 +112,7 @@ export function sanitizeMerchantPayload(
     cif_referrer: clampStr(merchant.cif_referrer, FIELD_LIMITS.account),
     address: clampStr(merchant.address, FIELD_LIMITS.address),
     address_kh: clampStr(merchant.address_kh, FIELD_LIMITS.address),
-    website: clampStr(merchant.website, FIELD_LIMITS.website),
+    website: clampStr(sanitizeWebsiteField(merchant.website), FIELD_LIMITS.website, 'N/A'),
   };
 }
 

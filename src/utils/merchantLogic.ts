@@ -4,6 +4,7 @@ import type {
   MerchantFilters,
   RegisterType,
 } from '../types/merchant';
+import { sanitizeWebsiteField } from './urlSecurity';
 
 export const DEFAULT_FILTERS: MerchantFilters = {
   search: '',
@@ -735,7 +736,7 @@ export function hydrateMerchantRecord(raw: Partial<Merchant> & { id: number }): 
     cif_referrer: raw.cif_referrer ?? 'N/A',
     address: raw.address ?? 'Phnom Penh, Cambodia',
     address_kh: raw.address_kh ?? 'N/A',
-    website: raw.website ?? 'N/A',
+    website: sanitizeWebsiteField(raw.website),
   };
 }
 
@@ -867,7 +868,7 @@ export function normalizeImportedMerchantRow(
     address:
       pick('Address (EN)', 'Address', 'Registered Address') || 'Phnom Penh, Cambodia',
     address_kh: pick('Address (KH)', 'address_kh') || 'N/A',
-    website: pick('Website', 'Website URL') || 'N/A',
+    website: sanitizeWebsiteField(pick('Website', 'Website URL')),
   };
 }
 

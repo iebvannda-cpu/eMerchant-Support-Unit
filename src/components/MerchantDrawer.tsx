@@ -27,6 +27,7 @@ import type {
   Merchant,
   YesNo,
 } from '../types/merchant';
+import { sanitizeHttpUrl } from '../utils/urlSecurity';
 
 type DrawerTab = 'identity' | 'banking' | 'contact' | 'features';
 
@@ -593,18 +594,28 @@ export function MerchantDrawer({
                       </span>
                       <div className="text-xs font-medium text-[var(--accent-cyan-ink)] mt-1 flex items-center gap-2">
                         <Globe className="w-3.5 h-3.5 shrink-0" />
-                        {merchant.website !== 'N/A' ? (
-                          <a
-                            href={merchant.website}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="hover:underline"
-                          >
-                            {merchant.website}
-                          </a>
-                        ) : (
-                          <span className="text-[var(--text-faint)]">N/A</span>
-                        )}
+                        {(() => {
+                          const safeWebsiteUrl = sanitizeHttpUrl(merchant.website);
+                          if (safeWebsiteUrl) {
+                            return (
+                              <a
+                                href={safeWebsiteUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:underline break-all"
+                              >
+                                {merchant.website}
+                              </a>
+                            );
+                          }
+                          return (
+                            <span className="text-[var(--text-faint)]">
+                              {merchant.website && merchant.website !== 'N/A'
+                                ? 'Blocked invalid URL'
+                                : 'N/A'}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>

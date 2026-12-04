@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceView } from '../types/merchant';
 import type { ThemeMode } from '../utils/themeLogic';
+import { sanitizeHttpUrl } from '../utils/urlSecurity';
 import { LiquidGlassButton } from './LiquidGlassButton';
 
 interface TopBarProps {
@@ -102,9 +103,9 @@ export function TopBar({
             <div className="snail-btn-wrap shrink-0">
               <div data-size="sm" className="snail-btn snail-glass-pill">
                 <div className="snail-btn-inner">
-                  {user.photoURL ? (
+                  {sanitizeHttpUrl(user.photoURL) ? (
                     <img
-                      src={user.photoURL}
+                      src={sanitizeHttpUrl(user.photoURL)!}
                       alt={operatorLabel}
                       referrerPolicy="no-referrer"
                       className="w-5 h-5 rounded-full object-cover shrink-0"
