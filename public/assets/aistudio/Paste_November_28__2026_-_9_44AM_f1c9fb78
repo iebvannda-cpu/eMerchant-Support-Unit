@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>eMerchant Profile & Portfolio Workspace</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            aba: {
+              navy: '#06101e',
+              card: '#0f172a',
+              cardHover: '#162036',
+              border: '#1e293b',
+              cyan: '#00aeef',
+              blue: '#0052cc',
+              gold: '#f59e0b',
+              emerald: '#10b981',
+              rose: '#f43f5e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #06101e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #00aeef;
+    }
+
+    /* Glassmorphism & Effects */
+    .glass-card {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(30, 41, 59, 0.8);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 20px rgba(0, 174, 239, 0.15);
+    }
+    .drawer-slide {
+      transition: transform 0.3s ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-[#06101e] text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500 selection:text-slate-950">
+
+  <!-- TOP APP HEADER -->
+  <header class="sticky top-0 z-30 bg-[#06101e]/90 backdrop-blur-md border-b border-slate-800/80 px-4 lg:px-8 py-3.5">
+    <div class="max-w-[1600px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+      
+      <!-- Logo & Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/20 ring-1 ring-white/20">
+          <i data-lucide="building-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-white">eMerchant Profile & Portfolio Workspace</h1>
+            <span class="px-2 py-0.5 text-[10px] font-semibold tracking-wider text-cyan-400 bg-cyan-950/80 border border-cyan-500/30 rounded-full uppercase">Ops Portal</span>
+          </div>
+          <p class="text-xs text-slate-400">Acquiring Operations & Merchant Lifecycle Control Engine</p>
+        </div>
+      </div>
+
+      <!-- Quick Action Controls -->
+      <div class="flex items-center gap-3">
+        <!-- Live Status Badge -->
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300">
+          <span class="relative flex h-2 w-2">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span class="font-medium">Live Core Synced</span>
+        </div>
+
+        <!-- Refresh Stats -->
+        <button onclick="resetAllFilters()" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-medium transition flex items-center gap-1.5" title="Reset Filters & Refresh">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Reset</span>
+        </button>
+
+        <!-- CSV Export Button -->
+        <button onclick="exportToCSV()" class="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-semibold shadow-md shadow-cyan-900/30 transition flex items-center gap-2">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Export CSV</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-8 py-6 space-y-6">
+
+    <!-- TOP EXECUTIVE KPI CARDS SECTION -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      
+      <!-- Card 1: Active Merchants -->
+      <div class="glass-card rounded-xl p-5 hover:border-cyan-500/40 transition duration-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Active Merchants</span>
+          <div class="w-8 h-8 rounded-lg bg-blue-500/10 text-cyan-400 flex items-center justify-center border border-cyan-500/20">
+            <i data-lucide="store" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between">
+          <div class="text-3xl font-extrabold text-white tracking-tight" id="kpi-total-merchants">4</div>
+          <span class="text-xs font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+            <i data-lucide="trending-up" class="w-3 h-3"></i> 100% Active
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">Active corporate & retail entities</p>
+      </div>
+
+      <!-- Card 2: Managed Outlets -->
+      <div class="glass-card rounded-xl p-5 hover:border-cyan-500/40 transition duration-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Managed Outlets</span>
+          <div class="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20">
+            <i data-lucide="map-pin" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between">
+          <div class="text-3xl font-extrabold text-white tracking-tight" id="kpi-total-outlets">17</div>
+          <span class="text-xs font-medium text-purple-300 bg-purple-950/60 border border-purple-500/30 px-2 py-0.5 rounded-full" id="kpi-avg-outlets">
+            4.25 / Merchant
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">Physical POS & virtual checkout nodes</p>
+      </div>
+
+      <!-- Card 3: Channel Split -->
+      <div class="glass-card rounded-xl p-5 hover:border-cyan-500/40 transition duration-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Merchant Type Split</span>
+          <div class="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
+            <i data-lucide="split" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between">
+          <div class="text-3xl font-extrabold text-white tracking-tight" id="kpi-channel-split">50 / 50</div>
+          <span class="text-xs font-medium text-amber-300 bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded-full">
+            In-store vs Online
+          </span>
+        </div>
+        <!-- Split Progress Bar -->
+        <div class="w-full bg-slate-800 rounded-full h-1.5 mt-3 overflow-hidden flex">
+          <div id="kpi-instore-bar" class="bg-purple-500 h-full" style="width: 50%"></div>
+          <div id="kpi-online-bar" class="bg-sky-400 h-full" style="width: 50%"></div>
+        </div>
+      </div>
+
+      <!-- Card 4: Verification Rate -->
+      <div class="glass-card rounded-xl p-5 hover:border-cyan-500/40 transition duration-200">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">KYC Verification Rate</span>
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between">
+          <div class="text-3xl font-extrabold text-white tracking-tight" id="kpi-verification-rate">75%</div>
+          <span class="text-xs font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full" id="kpi-verified-ratio">
+            3 of 4 Verified
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-2">Compliance name status clearance</p>
+      </div>
+
+    </section>
+
+    <!-- CHARTS ANALYTICS SECTION -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- Chart 1: Onboarding Channels -->
+      <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="git-pull-request" class="w-4 h-4 text-cyan-400"></i>
+              Onboarding Channels
+            </h3>
+            <p class="text-[11px] text-slate-400">Registration source breakdown</p>
+          </div>
+          <span class="text-[10px] text-slate-400 bg-slate-800 px-2 py-1 rounded">Register Type</span>
+        </div>
+        <div class="h-48 relative flex items-center justify-center">
+          <canvas id="chartOnboardingChannel"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Business Category Breakdown -->
+      <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-purple-400"></i>
+              Industry Category Split
+            </h3>
+            <p class="text-[11px] text-slate-400">Merchant business classification</p>
+          </div>
+          <span class="text-[10px] text-slate-400 bg-slate-800 px-2 py-1 rounded">Category EN</span>
+        </div>
+        <div class="h-48 relative flex items-center justify-center">
+          <canvas id="chartIndustryCategory"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Verification & Invite Funnel -->
+      <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
+              Verification & Invite Funnel
+            </h3>
+            <p class="text-[11px] text-slate-400">KYC Name vs Operational Invite status</p>
+          </div>
+          <span class="text-[10px] text-slate-400 bg-slate-800 px-2 py-1 rounded">Status Lifecycle</span>
+        </div>
+        <div class="h-48 relative flex items-center justify-center">
+          <canvas id="chartStatusFunnel"></canvas>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- FILTER CONTROL BAR & DATA GRID -->
+    <section class="glass-card rounded-xl overflow-hidden border border-slate-800/80">
+      
+      <!-- Filter Bar Header -->
+      <div class="p-5 border-b border-slate-800/80 bg-slate-900/60 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="filter" class="w-4 h-4 text-cyan-400"></i>
+            <h2 class="text-sm font-bold text-white">Merchant Master Directory</h2>
+            <span class="text-xs text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full" id="filtered-count-badge">Showing 4 of 4</span>
+          </div>
+
+          <!-- Quick Clear Button -->
+          <button onclick="resetAllFilters()" class="text-xs text-slate-400 hover:text-cyan-400 transition flex items-center gap-1 self-start md:self-auto">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i> Clear Filters
+          </button>
+        </div>
+
+        <!-- Filter Controls Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          
+          <!-- Search Input -->
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2.5 text-slate-400"></i>
+            <input type="text" id="filter-search" oninput="applyFilters()" placeholder="Search Name, CIF, Phone..." class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition">
+          </div>
+
+          <!-- Merchant Type Filter -->
+          <div>
+            <select id="filter-type" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 transition">
+              <option value="ALL">All Merchant Types</option>
+              <option value="In-store">In-store</option>
+              <option value="Online">Online</option>
+            </select>
+          </div>
+
+          <!-- Registration Type Filter -->
+          <div>
+            <select id="filter-reg" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 transition">
+              <option value="ALL">All Onboarding Channels</option>
+              <option value="MMP">MMP</option>
+              <option value="Onsite">Onsite</option>
+              <option value="Landing Page">Landing Page</option>
+            </select>
+          </div>
+
+          <!-- Name Status Filter -->
+          <div>
+            <select id="filter-namestatus" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 transition">
+              <option value="ALL">All Verification Statuses</option>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="UNVERIFIED">UNVERIFIED</option>
+            </select>
+          </div>
+
+          <!-- Invite Status Filter -->
+          <div>
+            <select id="filter-invitestatus" onchange="applyFilters()" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500 transition">
+              <option value="ALL">All Invite Statuses</option>
+              <option value="Active">Active</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- DATA TABLE -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-slate-800/80 bg-slate-900/40 text-slate-400 uppercase tracking-wider font-semibold">
+              <th class="py-3 px-4">Merchant Name (EN / KH)</th>
+              <th class="py-3 px-3">Type</th>
+              <th class="py-3 px-3">Category</th>
+              <th class="py-3 px-3 text-center">Outlets</th>
+              <th class="py-3 px-3">CIF Number</th>
+              <th class="py-3 px-3">USD Settlement</th>
+              <th class="py-3 px-3">KHR Settlement</th>
+              <th class="py-3 px-3">Channel</th>
+              <th class="py-3 px-3 text-center">Name Status</th>
+              <th class="py-3 px-3 text-center">Invite Status</th>
+              <th class="py-3 px-3 text-center">Tip</th>
+              <th class="py-3 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="merchant-table-body" class="divide-y divide-slate-800/50 text-slate-200">
+            <!-- Rows rendered dynamically via JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Table Footer / Empty State -->
+      <div id="empty-state" class="hidden p-12 text-center text-slate-400 space-y-2">
+        <i data-lucide="search-x" class="w-10 h-10 mx-auto text-slate-600"></i>
+        <p class="text-sm font-semibold">No matching merchants found</p>
+        <p class="text-xs text-slate-500">Try adjusting your filters or search query.</p>
+      </div>
+
+      <div class="p-3 bg-slate-900/40 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+        <span>Displaying live operational records based on 40-column Merchantlist schema</span>
+        <span class="text-slate-500">Tip: Click any row to open the 4-Tab Profile Control Drawer</span>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- SLIDE-OUT PROFILE DETAIL DRAWER (SIDE MODAL) -->
+  <div id="drawer-backdrop" onclick="closeDrawer()" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 hidden opacity-0 transition-opacity duration-300"></div>
+
+  <aside id="profile-drawer" class="fixed top-0 right-0 h-full w-full max-w-2xl bg-[#0b1426] border-l border-slate-800 z-50 transform translate-x-full drawer-slide shadow-2xl flex flex-col">
+    
+    <!-- Drawer Header -->
+    <div class="p-5 border-b border-slate-800 bg-slate-900/80 flex items-start justify-between">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <span id="drawer-merchant-type" class="px-2 py-0.5 text-[10px] font-bold rounded uppercase">In-store</span>
+          <span id="drawer-merchant-id" class="text-xs font-mono text-slate-400">ID: #0001</span>
+        </div>
+        <h2 id="drawer-merchant-name" class="text-xl font-bold text-white">QR MERCHANT</h2>
+        <p id="drawer-merchant-name-kh" class="text-xs text-cyan-400 font-medium">ឃ្យូអរ មើឆិន</p>
+      </div>
+      <button onclick="closeDrawer()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Drawer Navigation Tabs -->
+    <div class="flex border-b border-slate-800 bg-slate-950 px-5 text-xs font-semibold text-slate-400">
+      <button onclick="switchTab('tab-identity')" id="nav-tab-identity" class="py-3 px-4 border-b-2 border-cyan-400 text-cyan-400 flex items-center gap-1.5 transition">
+        <i data-lucide="building" class="w-3.5 h-3.5"></i> Business Identity
+      </button>
+      <button onclick="switchTab('tab-banking')" id="nav-tab-banking" class="py-3 px-4 border-b-2 border-transparent hover:text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="landmark" class="w-3.5 h-3.5"></i> Settlement & Accounts
+      </button>
+      <button onclick="switchTab('tab-contact')" id="nav-tab-contact" class="py-3 px-4 border-b-2 border-transparent hover:text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="user-check" class="w-3.5 h-3.5"></i> Contact & Referral
+      </button>
+      <button onclick="switchTab('tab-features')" id="nav-tab-features" class="py-3 px-4 border-b-2 border-transparent hover:text-slate-200 flex items-center gap-1.5 transition">
+        <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Features & Risk
+      </button>
+    </div>
+
+    <!-- Drawer Content Body (Scrollable) -->
+    <div class="flex-1 overflow-y-auto p-6 space-y-6">
+      
+      <!-- TAB 1: BUSINESS IDENTITY -->
+      <div id="tab-identity" class="tab-pane space-y-4">
+        <div class="grid grid-cols-2 gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Trading Name (EN)</label>
+            <p id="d-trading-name" class="text-xs font-medium text-slate-200 mt-1">-</p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Business Category (EN)</label>
+            <p id="d-category" class="text-xs font-medium text-cyan-400 mt-1">-</p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Total Managed Outlets</label>
+            <p id="d-outlets" class="text-xs font-medium text-slate-200 mt-1">-</p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Onboarding Date</label>
+            <p id="d-reg-date" class="text-xs font-medium text-slate-200 mt-1">-</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Physical Registered Address</label>
+            <p id="d-address" class="text-xs font-medium text-slate-200 mt-1 flex items-start gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
+              <span>-</span>
+            </p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Website / Portal URL</label>
+            <p id="d-website" class="text-xs font-medium text-cyan-400 mt-1 flex items-center gap-1.5">
+              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+              <a href="#" target="_blank" id="d-website-link" class="hover:underline">-</a>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: BANKING & SETTLEMENT -->
+      <div id="tab-banking" class="tab-pane hidden space-y-4">
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="credit-card" class="w-4 h-4 text-emerald-400"></i> Core Settlement Accounts
+          </h4>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <!-- USD Account -->
+            <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                <span>USD SETTLEMENT ACCOUNT</span>
+                <span class="text-emerald-400 font-bold">USD</span>
+              </div>
+              <div class="mt-2 flex items-center justify-between">
+                <span id="d-usd-acc" class="text-sm font-mono font-bold text-white">000 000 000</span>
+                <button onclick="copyToClipboard('d-usd-acc')" class="text-slate-400 hover:text-cyan-400 p-1" title="Copy Account">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- KHR Account -->
+            <div class="bg-slate-950 p-3 rounded-lg border border-slate-800">
+              <div class="flex items-center justify-between text-[10px] text-slate-400 font-semibold">
+                <span>KHR SETTLEMENT ACCOUNT</span>
+                <span class="text-cyan-400 font-bold">KHR</span>
+              </div>
+              <div class="mt-2 flex items-center justify-between">
+                <span id="d-khr-acc" class="text-sm font-mono font-bold text-white">N/A</span>
+                <button onclick="copyToClipboard('d-khr-acc')" class="text-slate-400 hover:text-cyan-400 p-1" title="Copy Account">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 grid grid-cols-2 gap-4">
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">CIF Number</label>
+            <p id="d-cif" class="text-sm font-mono font-bold text-cyan-400 mt-1">-</p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">New CIF Migration Status</label>
+            <p id="d-new-cif" class="text-xs font-medium text-slate-200 mt-1">-</p>
+          </div>
+          <div>
+            <label class="text-[10px] text-slate-400 uppercase font-semibold">Portfolio Segment Tag</label>
+            <p id="d-tag" class="text-xs font-semibold text-purple-400 mt-1 bg-purple-950/60 inline-block px-2 py-0.5 rounded border border-purple-500/30">-</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: CONTACT & REFERRAL -->
+      <div id="tab-contact" class="tab-pane hidden space-y-4">
+        <!-- Contact Person -->
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="user" class="w-4 h-4 text-cyan-400"></i> Primary Contact Official
+          </h4>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Full Name & Title</label>
+              <p id="d-contact-name" class="text-xs font-semibold text-white mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Position / Role</label>
+              <p id="d-contact-pos" class="text-xs font-medium text-slate-300 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Phone Number</label>
+              <p id="d-contact-phone" class="text-xs font-mono font-medium text-cyan-400 mt-1 flex items-center gap-1.5">
+                <i data-lucide="phone" class="w-3 h-3"></i> <span>-</span>
+              </p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Official Email</label>
+              <p id="d-contact-email" class="text-xs font-medium text-slate-200 mt-1 flex items-center gap-1.5">
+                <i data-lucide="mail" class="w-3 h-3"></i> <span>-</span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Referral Metadata -->
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i> Acquisition Referral Metadata
+          </h4>
+
+          <div class="grid grid-cols-3 gap-3 pt-1">
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Referred By</label>
+              <p id="d-refer-by" class="text-xs font-medium text-slate-200 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Referral Campaign ID</label>
+              <p id="d-referral-id" class="text-xs font-mono text-slate-300 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">CIF of Referrer</label>
+              <p id="d-cif-referrer" class="text-xs font-mono text-slate-300 mt-1">-</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: FEATURES & RISK FLAGS -->
+      <div id="tab-features" class="tab-pane hidden space-y-4">
+        <!-- Feature Flags -->
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i> Terminal & Feature Configuration
+          </h4>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div class="flex items-center justify-between p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+              <span class="text-xs text-slate-300">Allow Tipping Feature</span>
+              <span id="d-allow-tip" class="px-2 py-0.5 text-[10px] font-bold rounded uppercase">Yes</span>
+            </div>
+            <div class="flex items-center justify-between p-2.5 bg-slate-950 rounded-lg border border-slate-800">
+              <span class="text-xs text-slate-300">Enable Payment Remark</span>
+              <span id="d-enable-remark" class="px-2 py-0.5 text-[10px] font-bold rounded uppercase">Yes</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compliance & Onboarding Risk -->
+        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 space-y-3">
+          <h4 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400"></i> Compliance & Dormancy Flags
+          </h4>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Registered By Agent</label>
+              <p id="d-register-by" class="text-xs font-medium text-slate-200 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Registration Channel</label>
+              <p id="d-register-type" class="text-xs font-semibold text-cyan-400 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Dormancy Period</label>
+              <p id="d-dormancy-period" class="text-xs font-medium text-amber-400 mt-1">-</p>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 uppercase font-semibold">Dormancy Live Date</label>
+              <p id="d-dormancy-date" class="text-xs font-medium text-slate-400 mt-1">-</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Drawer Footer Actions -->
+    <div class="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between gap-3">
+      <button onclick="triggerToast('Maker-Checker Edit request queued for approval')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-1.5">
+        <i data-lucide="edit-3" class="w-4 h-4"></i> Request Edit (Maker)
+      </button>
+
+      <button onclick="triggerToast('Merchant Gateway Hold toggled in audit queue')" class="px-4 py-2 rounded-lg bg-rose-950/80 hover:bg-rose-900 text-rose-300 border border-rose-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+        <i data-lucide="lock" class="w-4 h-4"></i> Freeze Gateway
+      </button>
+    </div>
+
+  </aside>
+
+  <!-- DYNAMIC TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white border border-cyan-500/40 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+    <div class="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
+      <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+    </div>
+    <span id="toast-message" class="text-xs font-medium">Notification message</span>
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    // MASTER MERCHANT DATASET (Based on 40-Column Merchantlist.xlsx Structure)
+    const merchantsData = [
+      {
+        id: 1,
+        merchant_name_en: "QR MERCHANT",
+        merchant_name_kh: "ឃ្យូអរ មើឆិន",
+        trading_name_en: "QR Merchant Outlet Spa & Salon",
+        merchant_type: "In-store",
+        business_category: "Beauty & Wellness",
+        outlets: 3,
+        cif: "4192597",
+        new_cif: "4192597 (Active)",
+        usd_account: "000 955 0579",
+        khr_account: "000 955 0606",
+        register_type: "MMP",
+        register_by: "Ops Specialist (OPS-08)",
+        register_date: "2024-01-15",
+        name_status: "VERIFIED",
+        invite_status: "Active",
+        allow_tip: "Yes",
+        enable_remark: "Yes",
+        tag: "DigitalQA-HighVolume",
+        dormancy_period: "0 Days",
+        dormancy_date: "N/A",
+        phone: "+855 70 630 062",
+        email: "contact@qrmerchant.com.kh",
+        contact_title: "Mr.",
+        contact_given_name: "Sophea",
+        contact_family_name: "Chan",
+        contact_position: "General Manager",
+        refer_by: "Branch Lead Phnom Penh",
+        referral_id: "REF-88321",
+        cif_referrer: "1092834",
+        address: "No. 45, St. 214, Daun Penh, Phnom Penh",
+        website: "https://qrmerchant.com.kh"
+      },
+      {
+        id: 2,
+        merchant_name_en: "KHLORK CHANDY",
+        merchant_name_kh: "ខ្លោក ចាន់ឌី",
+        trading_name_en: "Chandy Khmer Noodle House",
+        merchant_type: "In-store",
+        business_category: "Food & Drink",
+        outlets: 1,
+        cif: "2115457",
+        new_cif: "2115457 (Legacy)",
+        usd_account: "009 230 1203",
+        khr_account: "N/A",
+        register_type: "Onsite",
+        register_by: "Field Agent (FA-12)",
+        register_date: "2024-02-02",
+        name_status: "VERIFIED",
+        invite_status: "Pending",
+        allow_tip: "No",
+        enable_remark: "Yes",
+        tag: "SME-Standard",
+        dormancy_period: "0 Days",
+        dormancy_date: "N/A",
+        phone: "+855 92 301 203",
+        email: "chandy.food@khlork.com",
+        contact_title: "Mrs.",
+        contact_given_name: "Chandy",
+        contact_family_name: "Khlork",
+        contact_position: "Business Owner",
+        refer_by: "Direct Field Walk-in",
+        referral_id: "N/A",
+        cif_referrer: "N/A",
+        address: "St. 63, BKK1, Chamkarmon, Phnom Penh",
+        website: "N/A"
+      },
+      {
+        id: 3,
+        merchant_name_en: "MiMo cafe by S.KHUT",
+        merchant_name_kh: "មីម៉ូ កាហ្វេ",
+        trading_name_en: "MiMo Specialty Coffee Chain",
+        merchant_type: "Online",
+        business_category: "Food & Drink",
+        outlets: 8,
+        cif: "4188444",
+        new_cif: "4188444 (Active)",
+        usd_account: "000 953 8731",
+        khr_account: "N/A",
+        register_type: "Landing Page",
+        register_by: "Self-Registration Portal",
+        register_date: "2024-03-10",
+        name_status: "UNVERIFIED",
+        invite_status: "Active",
+        allow_tip: "Yes",
+        enable_remark: "Yes",
+        tag: "E-Commerce-Growth",
+        dormancy_period: "14 Days",
+        dormancy_date: "2024-05-01",
+        phone: "+855 17 582 717",
+        email: "support@mimocafe.kh",
+        contact_title: "Mr.",
+        contact_given_name: "Sambo",
+        contact_family_name: "Khut",
+        contact_position: "Founder & CEO",
+        refer_by: "Digital Campaign Q1",
+        referral_id: "CAMP-MIMO-2024",
+        cif_referrer: "9928102",
+        address: "Plot 12, Toul Kork Expressway, Phnom Penh",
+        website: "https://order.mimocafe.kh"
+      },
+      {
+        id: 4,
+        merchant_name_en: "ABA PayWay Direct Hub",
+        merchant_name_kh: "អេស៊ីប៊ី ផេវេ ដាយរ៉ិច",
+        trading_name_en: "PayWay E-Mall Logistics & Retail",
+        merchant_type: "Online",
+        business_category: "Retail & E-Commerce",
+        outlets: 5,
+        cif: "5102948",
+        new_cif: "5102948 (Enterprise)",
+        usd_account: "000 981 2401",
+        khr_account: "000 981 2402",
+        register_type: "MMP",
+        register_by: "Key Account Mgr (KAM-03)",
+        register_date: "2023-11-18",
+        name_status: "VERIFIED",
+        invite_status: "Active",
+        allow_tip: "No",
+        enable_remark: "Yes",
+        tag: "Enterprise-VIP",
+        dormancy_period: "0 Days",
+        dormancy_date: "N/A",
+        phone: "+855 12 998 811",
+        email: "merchant-ops@paywayhub.com",
+        contact_title: "Ms.",
+        contact_given_name: "Vannary",
+        contact_family_name: "Keo",
+        contact_position: "Head of Payments",
+        refer_by: "Partner Referral",
+        referral_id: "REF-PAYWAY-99",
+        cif_referrer: "3004918",
+        address: "ABA Tower, Preah Sihanouk Blvd, Phnom Penh",
+        website: "https://paywayhub.com.kh"
+      }
+    ];
+
+    // Global state
+    let filteredMerchants = [...merchantsData];
+    let selectedMerchant = null;
+    let chartOnboarding = null;
+    let chartIndustry = null;
+    let chartStatus = null;
+
+    // DOM LOADED INITIALIZATION
+    document.addEventListener("DOMContentLoaded", () => {
+      lucide.createIcons();
+      initCharts();
+      renderTable(filteredMerchants);
+      updateKPIs(filteredMerchants);
+    });
+
+    // RENDER TABLE ROWS
+    function renderTable(data) {
+      const tbody = document.getElementById("merchant-table-body");
+      const emptyState = document.getElementById("empty-state");
+      tbody.innerHTML = "";
+
+      if (data.length === 0) {
+        emptyState.classList.remove("hidden");
+        return;
+      } else {
+        emptyState.classList.add("hidden");
+      }
+
+      data.forEach((m) => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-800/50 cursor-pointer transition border-b border-slate-800/40";
+        tr.onclick = (e) => {
+          // Prevent triggering if clicked action button directly
+          if (e.target.closest('button')) return;
+          openDrawer(m.id);
+        };
+
+        const typeBadge = m.merchant_type === "In-store" 
+          ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-purple-950/80 text-purple-300 border border-purple-500/30">In-store</span>`
+          : `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-sky-950/80 text-sky-300 border border-sky-500/30">Online</span>`;
+
+        const nameStatusBadge = m.name_status === "VERIFIED"
+          ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 flex items-center justify-center gap-1"><i data-lucide="check" class="w-3 h-3"></i> VERIFIED</span>`
+          : `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-950/80 text-amber-400 border border-amber-500/30 flex items-center justify-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> UNVERIFIED</span>`;
+
+        const inviteStatusBadge = m.invite_status === "Active"
+          ? `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-cyan-950/80 text-cyan-400 border border-cyan-500/30">Active</span>`
+          : `<span class="px-2 py-0.5 text-[10px] font-bold rounded bg-orange-950/80 text-orange-400 border border-orange-500/30">Pending</span>`;
+
+        const tipBadge = m.allow_tip === "Yes"
+          ? `<span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-indigo-950 text-indigo-300 border border-indigo-500/30">Yes</span>`
+          : `<span class="px-1.5 py-0.5 text-[10px] font-medium text-slate-500">No</span>`;
+
+        tr.innerHTML = `
+          <td class="py-3 px-4">
+            <div class="font-bold text-white">${m.merchant_name_en}</div>
+            <div class="text-[11px] text-cyan-400">${m.merchant_name_kh}</div>
+          </td>
+          <td class="py-3 px-3">${typeBadge}</td>
+          <td class="py-3 px-3 text-slate-300">${m.business_category}</td>
+          <td class="py-3 px-3 text-center font-bold text-white">${m.outlets}</td>
+          <td class="py-3 px-3 font-mono text-cyan-400 font-semibold">${m.cif}</td>
+          <td class="py-3 px-3 font-mono text-slate-300">${m.usd_account}</td>
+          <td class="py-3 px-3 font-mono ${m.khr_account !== 'N/A' ? 'text-slate-300' : 'text-slate-600'}">${m.khr_account}</td>
+          <td class="py-3 px-3 font-medium text-slate-300">${m.register_type}</td>
+          <td class="py-3 px-3 text-center">${nameStatusBadge}</td>
+          <td class="py-3 px-3 text-center">${inviteStatusBadge}</td>
+          <td class="py-3 px-3 text-center">${tipBadge}</td>
+          <td class="py-3 px-4 text-right">
+            <button onclick="openDrawer(${m.id})" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-cyan-600 hover:text-white text-slate-300 text-[11px] font-semibold transition flex items-center gap-1 ml-auto">
+              <i data-lucide="eye" class="w-3.5 h-3.5"></i> Details
+            </button>
+          </td>
+        `;
+
+        tbody.appendChild(tr);
+      });
+
+      lucide.createIcons();
+    }
+
+    // APPLY MULTI-PARAMETER FILTERS
+    function applyFilters() {
+      const searchVal = document.getElementById("filter-search").value.toLowerCase().trim();
+      const typeVal = document.getElementById("filter-type").value;
+      const regVal = document.getElementById("filter-reg").value;
+      const nameStatusVal = document.getElementById("filter-namestatus").value;
+      const inviteStatusVal = document.getElementById("filter-invitestatus").value;
+
+      filteredMerchants = merchantsData.filter((m) => {
+        // Text search across EN name, KH name, CIF, phone, email, trading name
+        const matchesSearch = !searchVal || 
+          m.merchant_name_en.toLowerCase().includes(searchVal) ||
+          m.merchant_name_kh.toLowerCase().includes(searchVal) ||
+          m.trading_name_en.toLowerCase().includes(searchVal) ||
+          m.cif.includes(searchVal) ||
+          m.phone.includes(searchVal) ||
+          m.email.toLowerCase().includes(searchVal);
+
+        const matchesType = (typeVal === "ALL" || m.merchant_type === typeVal);
+        const matchesReg = (regVal === "ALL" || m.register_type === regVal);
+        const matchesNameStatus = (nameStatusVal === "ALL" || m.name_status === nameStatusVal);
+        const matchesInviteStatus = (inviteStatusVal === "ALL" || m.invite_status === inviteStatusVal);
+
+        return matchesSearch && matchesType && matchesReg && matchesNameStatus && matchesInviteStatus;
+      });
+
+      renderTable(filteredMerchants);
+      updateKPIs(filteredMerchants);
+      updateCharts(filteredMerchants);
+
+      document.getElementById("filtered-count-badge").innerText = `Showing ${filteredMerchants.length} of ${merchantsData.length}`;
+    }
+
+    // RESET FILTERS
+    function resetAllFilters() {
+      document.getElementById("filter-search").value = "";
+      document.getElementById("filter-type").value = "ALL";
+      document.getElementById("filter-reg").value = "ALL";
+      document.getElementById("filter-namestatus").value = "ALL";
+      document.getElementById("filter-invitestatus").value = "ALL";
+      applyFilters();
+      triggerToast("Filters reset to default view");
+    }
+
+    // UPDATE DYNAMIC KPI SUMMARY CARDS
+    function updateKPIs(data) {
+      const totalMerchants = data.length;
+      const totalOutlets = data.reduce((acc, curr) => acc + curr.outlets, 0);
+      const instoreCount = data.filter(m => m.merchant_type === "In-store").length;
+      const onlineCount = data.filter(m => m.merchant_type === "Online").length;
+      const verifiedCount = data.filter(m => m.name_status === "VERIFIED").length;
+
+      document.getElementById("kpi-total-merchants").innerText = totalMerchants;
+      document.getElementById("kpi-total-outlets").innerText = totalOutlets;
+
+      const avgOutlets = totalMerchants > 0 ? (totalOutlets / totalMerchants).toFixed(2) : 0;
+      document.getElementById("kpi-avg-outlets").innerText = `${avgOutlets} / Merchant`;
+
+      const instorePct = totalMerchants > 0 ? Math.round((instoreCount / totalMerchants) * 100) : 0;
+      const onlinePct = totalMerchants > 0 ? Math.round((onlineCount / totalMerchants) * 100) : 0;
+      document.getElementById("kpi-channel-split").innerText = `${instorePct} / ${onlinePct}`;
+      document.getElementById("kpi-instore-bar").style.width = `${instorePct}%`;
+      document.getElementById("kpi-online-bar").style.width = `${onlinePct}%`;
+
+      const verifRate = totalMerchants > 0 ? Math.round((verifiedCount / totalMerchants) * 100) : 0;
+      document.getElementById("kpi-verification-rate").innerText = `${verifRate}%`;
+      document.getElementById("kpi-verified-ratio").innerText = `${verifiedCount} of ${totalMerchants} Verified`;
+    }
+
+    // INITIALIZE CHART.JS VISUALIZATIONS
+    function initCharts() {
+      // 1. Onboarding Channel Chart (Bar)
+      const ctxOnboarding = document.getElementById("chartOnboardingChannel").getContext("2d");
+      chartOnboarding = new Chart(ctxOnboarding, {
+        type: 'bar',
+        data: getOnboardingChartData(filteredMerchants),
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', precision: 0, font: { size: 10 } }, beginAtZero: true }
+          }
+        }
+      });
+
+      // 2. Industry Category Chart (Doughnut)
+      const ctxIndustry = document.getElementById("chartIndustryCategory").getContext("2d");
+      chartIndustry = new Chart(ctxIndustry, {
+        type: 'doughnut',
+        data: getIndustryChartData(filteredMerchants),
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 10 } } }
+          },
+          cutout: '65%'
+        }
+      });
+
+      // 3. Status Funnel Chart (Horizontal Bar)
+      const ctxStatus = document.getElementById("chartStatusFunnel").getContext("2d");
+      chartStatus = new Chart(ctxStatus, {
+        type: 'bar',
+        data: getStatusChartData(filteredMerchants),
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', precision: 0, font: { size: 10 } }, beginAtZero: true },
+            y: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    // CHART DATA GENERATORS
+    function getOnboardingChartData(data) {
+      const counts = { MMP: 0, Onsite: 0, "Landing Page": 0 };
+      data.forEach(m => { if (counts[m.register_type] !== undefined) counts[m.register_type]++; });
+      return {
+        labels: ['MMP Portal', 'Onsite Agent', 'Landing Page'],
+        datasets: [{
+          data: [counts.MMP, counts.Onsite, counts["Landing Page"]],
+          backgroundColor: ['#00aeef', '#8b5cf6', '#f59e0b'],
+          borderRadius: 6
+        }]
+      };
+    }
+
+    function getIndustryChartData(data) {
+      const categories = {};
+      data.forEach(m => {
+        categories[m.business_category] = (categories[m.business_category] || 0) + 1;
+      });
+      return {
+        labels: Object.keys(categories),
+        datasets: [{
+          data: Object.values(categories),
+          backgroundColor: ['#10b981', '#ec4899', '#3b82f6', '#f59e0b'],
+          borderWidth: 0
+        }]
+      };
+    }
+
+    function getStatusChartData(data) {
+      const verified = data.filter(m => m.name_status === 'VERIFIED').length;
+      const unverified = data.filter(m => m.name_status === 'UNVERIFIED').length;
+      const active = data.filter(m => m.invite_status === 'Active').length;
+      const pending = data.filter(m => m.invite_status === 'Pending').length;
+
+      return {
+        labels: ['Verified Name', 'Unverified', 'Active Invite', 'Pending Invite'],
+        datasets: [{
+          data: [verified, unverified, active, pending],
+          backgroundColor: ['#10b981', '#f59e0b', '#00aeef', '#f97316'],
+          borderRadius: 4
+        }]
+      };
+    }
+
+    function updateCharts(data) {
+      if (!chartOnboarding || !chartIndustry || !chartStatus) return;
+
+      chartOnboarding.data = getOnboardingChartData(data);
+      chartOnboarding.update();
+
+      chartIndustry.data = getIndustryChartData(data);
+      chartIndustry.update();
+
+      chartStatus.data = getStatusChartData(data);
+      chartStatus.update();
+    }
+
+    // OPEN SLIDE-OUT DRAWER WITH MERCHANT DETAILS
+    function openDrawer(id) {
+      selectedMerchant = merchantsData.find(m => m.id === id);
+      if (!selectedMerchant) return;
+
+      const m = selectedMerchant;
+      document.getElementById("drawer-merchant-name").innerText = m.merchant_name_en;
+      document.getElementById("drawer-merchant-name-kh").innerText = m.merchant_name_kh;
+      document.getElementById("drawer-merchant-id").innerText = `CIF: ${m.cif}`;
+      
+      const typeBadgeEl = document.getElementById("drawer-merchant-type");
+      typeBadgeEl.innerText = m.merchant_type;
+      typeBadgeEl.className = m.merchant_type === "In-store"
+        ? "px-2 py-0.5 text-[10px] font-bold rounded uppercase bg-purple-950 text-purple-300 border border-purple-500/30"
+        : "px-2 py-0.5 text-[10px] font-bold rounded uppercase bg-sky-950 text-sky-300 border border-sky-500/30";
+
+      // Tab 1: Identity
+      document.getElementById("d-trading-name").innerText = m.trading_name_en;
+      document.getElementById("d-category").innerText = m.business_category;
+      document.getElementById("d-outlets").innerText = `${m.outlets} Managed Outlets`;
+      document.getElementById("d-reg-date").innerText = m.register_date;
+      document.getElementById("d-address").querySelector("span").innerText = m.address;
+      
+      const webLink = document.getElementById("d-website-link");
+      webLink.innerText = m.website;
+      webLink.href = m.website !== "N/A" ? m.website : "#";
+
+      // Tab 2: Banking
+      document.getElementById("d-usd-acc").innerText = m.usd_account;
+      document.getElementById("d-khr-acc").innerText = m.khr_account;
+      document.getElementById("d-cif").innerText = m.cif;
+      document.getElementById("d-new-cif").innerText = m.new_cif;
+      document.getElementById("d-tag").innerText = m.tag;
+
+      // Tab 3: Contact & Referral
+      document.getElementById("d-contact-name").innerText = `${m.contact_title} ${m.contact_given_name} ${m.contact_family_name}`;
+      document.getElementById("d-contact-pos").innerText = m.contact_position;
+      document.getElementById("d-contact-phone").querySelector("span").innerText = m.phone;
+      document.getElementById("d-contact-email").querySelector("span").innerText = m.email;
+      document.getElementById("d-refer-by").innerText = m.refer_by;
+      document.getElementById("d-referral-id").innerText = m.referral_id;
+      document.getElementById("d-cif-referrer").innerText = m.cif_referrer;
+
+      // Tab 4: Features & Risk
+      document.getElementById("d-allow-tip").innerText = m.allow_tip;
+      document.getElementById("d-allow-tip").className = m.allow_tip === "Yes" 
+        ? "px-2 py-0.5 text-[10px] font-bold rounded uppercase bg-indigo-950 text-indigo-300 border border-indigo-500/30"
+        : "px-2 py-0.5 text-[10px] font-bold rounded uppercase bg-slate-800 text-slate-500";
+
+      document.getElementById("d-enable-remark").innerText = m.enable_remark;
+      document.getElementById("d-register-by").innerText = m.register_by;
+      document.getElementById("d-register-type").innerText = m.register_type;
+      document.getElementById("d-dormancy-period").innerText = m.dormancy_period;
+      document.getElementById("d-dormancy-date").innerText = m.dormancy_date;
+
+      // Reset to Tab 1
+      switchTab('tab-identity');
+
+      // Show Backdrop & Drawer
+      const backdrop = document.getElementById("drawer-backdrop");
+      const drawer = document.getElementById("profile-drawer");
+
+      backdrop.classList.remove("hidden");
+      setTimeout(() => backdrop.classList.remove("opacity-0"), 10);
+
+      drawer.classList.remove("translate-x-full");
+    }
+
+    // CLOSE SLIDE-OUT DRAWER
+    function closeDrawer() {
+      const backdrop = document.getElementById("drawer-backdrop");
+      const drawer = document.getElementById("profile-drawer");
+
+      drawer.classList.add("translate-x-full");
+      backdrop.classList.add("opacity-0");
+
+      setTimeout(() => {
+        backdrop.classList.add("hidden");
+      }, 300);
+    }
+
+    // SWITCH TAB IN DRAWER
+    function switchTab(tabId) {
+      const tabs = ['tab-identity', 'tab-banking', 'tab-contact', 'tab-features'];
+      tabs.forEach(t => {
+        const pane = document.getElementById(t);
+        const navBtn = document.getElementById(`nav-${t}`);
+
+        if (t === tabId) {
+          pane.classList.remove("hidden");
+          navBtn.classList.remove("border-transparent", "text-slate-400");
+          navBtn.classList.add("border-cyan-400", "text-cyan-400");
+        } else {
+          pane.classList.add("hidden");
+          navBtn.classList.remove("border-cyan-400", "text-cyan-400");
+          navBtn.classList.add("border-transparent", "text-slate-400");
+        }
+      });
+    }
+
+    // COPY TO CLIPBOARD UTIL
+    function copyToClipboard(elementId) {
+      const text = document.getElementById(elementId).innerText;
+      if (text === 'N/A') {
+        triggerToast("Account not configured for this currency");
+        return;
+      }
+      
+      const el = document.createElement('textarea');
+      el.value = text;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+
+      triggerToast(`Copied "${text}" to clipboard`);
+    }
+
+    // TRIGGER DYNAMIC TOAST NOTIFICATION
+    function triggerToast(msg) {
+      const toast = document.getElementById("toast");
+      const toastMsg = document.getElementById("toast-message");
+
+      toastMsg.innerText = msg;
+      toast.classList.remove("translate-y-20", "opacity-0");
+
+      setTimeout(() => {
+        toast.classList.add("translate-y-20", "opacity-0");
+      }, 3000);
+    }
+
+    // EXPORT FILTERED ROWS TO CSV
+    function exportToCSV() {
+      if (filteredMerchants.length === 0) {
+        triggerToast("No merchants available to export");
+        return;
+      }
+
+      const headers = [
+        "Merchant ID", "Merchant Name (EN)", "Merchant Name (KH)", "Trading Name", 
+        "Merchant Type", "Business Category", "Outlets", "CIF", "USD Account", 
+        "KHR Account", "Register Type", "Register By", "Register Date", 
+        "Name Status", "Invite Status", "Allow Tip", "Phone", "Email"
+      ];
+
+      const csvRows = [headers.join(",")];
+
+      filteredMerchants.forEach(m => {
+        const row = [
+          m.id,
+          `"${m.merchant_name_en}"`,
+          `"${m.merchant_name_kh}"`,
+          `"${m.trading_name_en}"`,
+          `"${m.merchant_type}"`,
+          `"${m.business_category}"`,
+          m.outlets,
+          `"${m.cif}"`,
+          `"${m.usd_account}"`,
+          `"${m.khr_account}"`,
+          `"${m.register_type}"`,
+          `"${m.register_by}"`,
+          `"${m.register_date}"`,
+          `"${m.name_status}"`,
+          `"${m.invite_status}"`,
+          `"${m.allow_tip}"`,
+          `"${m.phone}"`,
+          `"${m.email}"`
+        ];
+        csvRows.push(row.join(","));
+      });
+
+      const csvString = csvRows.join("\n");
+      const blob = new Blob([csvString], { type: "text/csv" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.setAttribute("hidden", "");
+      a.setAttribute("href", url);
+      a.setAttribute("download", `Merchant_Profile_Export_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      triggerToast(`Successfully exported ${filteredMerchants.length} record(s) to CSV`);
+    }
+
+    // ESC KEY TO CLOSE DRAWER
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeDrawer();
+      }
+    });
+  </script>
+</body>
+</html>

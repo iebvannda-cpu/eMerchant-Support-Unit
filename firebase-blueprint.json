@@ -1,0 +1,549 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public operator identity card without PII",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII profile isolated under users/{userId}/private",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-provisioned admin role marker document",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Master Gate workspace container owned by an authenticated operator",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "seeded", "createdAt", "updatedAt"]
+    },
+    "MerchantRecord": {
+      "title": "MerchantRecord",
+      "description": "40-column acquiring merchant master profile scoped to a workspace",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchant_name_en": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "merchant_name_kh": { "type": "string", "maxLength": 200 },
+        "trading_name_en": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "trading_name_kh": { "type": "string", "maxLength": 200 },
+        "merchant_type": { "type": "string", "enum": ["In-store", "Online"] },
+        "business_category": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "outlets": { "type": "number" },
+        "cif": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "new_cif": { "type": "string", "maxLength": 64 },
+        "usd_account": { "type": "string", "maxLength": 64 },
+        "khr_account": { "type": "string", "maxLength": 64 },
+        "register_type": { "type": "string", "enum": ["MMP", "Onsite", "Landing Page"] },
+        "register_by": { "type": "string", "maxLength": 120 },
+        "register_date": { "type": "string", "maxLength": 32 },
+        "created_by": { "type": "string", "maxLength": 120 },
+        "name_status": { "type": "string", "enum": ["VERIFIED", "UNVERIFIED"] },
+        "invite_status": { "type": "string", "enum": ["Active", "Pending"] },
+        "status": { "type": "string", "maxLength": 40 },
+        "gateway_status": { "type": "string", "enum": ["Active", "Frozen"] },
+        "terminate_by": { "type": "string", "maxLength": 120 },
+        "terminate_date": { "type": "string", "maxLength": 32 },
+        "terminate_reason": { "type": "string", "maxLength": 300 },
+        "allow_tip": { "type": "string", "enum": ["Yes", "No"] },
+        "enable_remark": { "type": "string", "enum": ["Yes", "No"] },
+        "tag": { "type": "string", "maxLength": 100 },
+        "dormancy_period": { "type": "string", "maxLength": 40 },
+        "dormancy_date": { "type": "string", "maxLength": 32 },
+        "company_phone": { "type": "string", "maxLength": 64 },
+        "company_email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "contact_title": { "type": "string", "maxLength": 32 },
+        "contact_given_name": { "type": "string", "maxLength": 100 },
+        "contact_family_name": { "type": "string", "maxLength": 100 },
+        "contact_position": { "type": "string", "maxLength": 100 },
+        "refer_by": { "type": "string", "maxLength": 120 },
+        "referral_id": { "type": "string", "maxLength": 80 },
+        "cif_referrer": { "type": "string", "maxLength": 64 },
+        "address": { "type": "string", "maxLength": 300 },
+        "address_kh": { "type": "string", "maxLength": 300 },
+        "website": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "merchant_name_en",
+        "trading_name_en",
+        "merchant_type",
+        "business_category",
+        "outlets",
+        "cif",
+        "register_type",
+        "name_status",
+        "invite_status",
+        "gateway_status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MakerCheckerRequestRecord": {
+      "title": "MakerCheckerRequestRecord",
+      "description": "4-eyes maker-checker approval queue entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantId": { "type": "number" },
+        "merchantNameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "cif": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["PROFILE_EDIT", "GATEWAY_FREEZE", "GATEWAY_UNFREEZE", "KYC_VERIFY"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "changes": { "type": "array" },
+        "patch": { "type": "object" },
+        "requestedBy": { "type": "string", "maxLength": 120 },
+        "requestedAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "merchantId",
+        "merchantNameEn",
+        "cif",
+        "type",
+        "summary",
+        "changes",
+        "patch",
+        "requestedBy",
+        "requestedAt",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogRecord": {
+      "title": "AuditLogRecord",
+      "description": "Immutable operational audit trail record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "target": { "type": "string", "maxLength": 200 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "workspaceId", "timestamp", "actor", "action", "target", "detail", "createdAt"]
+    },
+    "OnboardingPipelineRecord": {
+      "title": "OnboardingPipelineRecord",
+      "description": "Merchant onboarding stage & risk item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantId": { "type": "number" },
+        "merchantNameEn": { "type": "string", "maxLength": 200 },
+        "merchantNameKh": { "type": "string", "maxLength": 200 },
+        "cif": { "type": "string", "maxLength": 32 },
+        "channel": { "type": "string", "enum": ["MMP", "Onsite", "Landing Page"] },
+        "merchantType": { "type": "string", "enum": ["In-store", "Online"] },
+        "stage": { "type": "string", "enum": ["Draft", "Underwriting Review", "Field Inspection", "Agreement Signed", "Active Production"] },
+        "riskRating": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "kycStatus": { "type": "string", "enum": ["VERIFIED", "UNVERIFIED"] },
+        "assignee": { "type": "string", "maxLength": 120 },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "inspectionRecord": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "merchantId",
+        "merchantNameEn",
+        "cif",
+        "channel",
+        "merchantType",
+        "stage",
+        "riskRating",
+        "kycStatus",
+        "assignee",
+        "submittedAt",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VelocityAlertRecord": {
+      "title": "VelocityAlertRecord",
+      "description": "Real-time rail velocity or chargeback monitoring alert",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantId": { "type": "number" },
+        "merchantNameEn": { "type": "string", "maxLength": 200 },
+        "cif": { "type": "string", "maxLength": 32 },
+        "rail": { "type": "string", "enum": ["ABA KHQR", "CyberSource", "MPGS", "PayWay API"] },
+        "trigger": { "type": "string", "maxLength": 240 },
+        "severity": { "type": "string", "enum": ["Critical", "Warning"] },
+        "metricValue": { "type": "string", "maxLength": 64 },
+        "detectedAt": { "type": "string", "maxLength": 40 },
+        "acknowledged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "merchantId",
+        "merchantNameEn",
+        "cif",
+        "rail",
+        "trigger",
+        "severity",
+        "metricValue",
+        "detectedAt",
+        "acknowledged",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportTicketRecord": {
+      "title": "SupportTicketRecord",
+      "description": "24/7 merchant support queue ticket",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantId": { "type": "number" },
+        "merchantNameEn": { "type": "string", "maxLength": 200 },
+        "channel": { "type": "string", "enum": ["Hotline Phone", "Telegram Bot", "Email Ticket"] },
+        "priority": { "type": "string", "enum": ["P1 Critical", "P2 High", "P3 Normal"] },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Escalated", "Resolved"] },
+        "subject": { "type": "string", "maxLength": 240 },
+        "assignedAgent": { "type": "string", "maxLength": 120 },
+        "slaRemainingSec": { "type": "number" },
+        "ticketCreatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "merchantId",
+        "merchantNameEn",
+        "channel",
+        "priority",
+        "status",
+        "subject",
+        "assignedAgent",
+        "slaRemainingSec",
+        "ticketCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectInitiativeRecord": {
+      "title": "ProjectInitiativeRecord",
+      "description": "Infrastructure project tracker item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 200 },
+        "code": { "type": "string", "maxLength": 40 },
+        "lead": { "type": "string", "maxLength": 120 },
+        "targetDate": { "type": "string", "maxLength": 32 },
+        "progress": { "type": "number" },
+        "risk": { "type": "string", "enum": ["Low", "Medium", "At-Risk"] },
+        "status": { "type": "string", "enum": ["Not Start/Todo", "On Track", "In Review", "Dependency", "Blocked", "Completed"] },
+        "unit": { "type": "string", "maxLength": 100 },
+        "dependency": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "name",
+        "code",
+        "lead",
+        "targetDate",
+        "progress",
+        "risk",
+        "status",
+        "unit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeamKpiUnitRecord": {
+      "title": "TeamKpiUnitRecord",
+      "description": "Operational sub-unit KPI score item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitName": {
+          "type": "string",
+          "enum": [
+            "Underwriting",
+            "Report & Creation",
+            "Monitoring Suspicious",
+            "Card Support & Dev",
+            "Support Project Mgmt"
+          ]
+        },
+        "lead": { "type": "string", "maxLength": 120 },
+        "headcount": { "type": "number" },
+        "achievedPoints": { "type": "number" },
+        "pointCap": { "type": "number" },
+        "slaBonus": { "type": "number" },
+        "turnaroundTarget": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "unitName",
+        "lead",
+        "headcount",
+        "achievedPoints",
+        "pointCap",
+        "slaBonus",
+        "turnaroundTarget",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SupportKeyTicketRecord": {
+      "title": "SupportKeyTicketRecord",
+      "description": "24/7 merchant support key-input ticket with 3-tier categorization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loggedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ticketCreatedAt": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ticketUpdatedAt": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "communicationType": { "type": "string", "enum": ["Phone call", "Telegram", "Email", "Internal Referral"] },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "taskCategory": {
+          "type": "string",
+          "enum": ["24/7 Support", "CREDIT CARD", "KHQR", "POS", "PayWay Online", "QR API", "SOUNDBOX", "Self-Service (ATM / CRM)"]
+        },
+        "subCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "itemIssue": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "merchantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "merchantName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "terminalId": { "type": "string", "maxLength": 64 },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "contactNumber": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Open", "Processing", "Escalated", "Resolved", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceId",
+        "loggedBy",
+        "ticketCreatedAt",
+        "ticketUpdatedAt",
+        "communicationType",
+        "priority",
+        "taskCategory",
+        "subCategory",
+        "itemIssue",
+        "merchantId",
+        "merchantName",
+        "terminalId",
+        "accountNumber",
+        "contactNumber",
+        "description",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public operator identity document (no PII)"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private user PII document (email) restricted to owner or admin"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Server-managed admin grant markers"
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Parent workspace document acting as the Master Gate for operational subcollections"
+    },
+    "/workspaces/{workspaceId}/merchants/{merchantDocId}": {
+      "schema": { "$ref": "#/entities/MerchantRecord" },
+      "description": "40-column acquiring merchant profiles belonging to the workspace"
+    },
+    "/workspaces/{workspaceId}/makerCheckerRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/MakerCheckerRequestRecord" },
+      "description": "Maker-checker 4-eyes approval requests"
+    },
+    "/workspaces/{workspaceId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Append-only operational audit logs"
+    },
+    "/workspaces/{workspaceId}/onboardingItems/{itemId}": {
+      "schema": { "$ref": "#/entities/OnboardingPipelineRecord" },
+      "description": "Onboarding pipeline items"
+    },
+    "/workspaces/{workspaceId}/velocityAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/VelocityAlertRecord" },
+      "description": "Payment rail velocity and chargeback alerts"
+    },
+    "/workspaces/{workspaceId}/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicketRecord" },
+      "description": "24/7 merchant support queue tickets"
+    },
+    "/workspaces/{workspaceId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectInitiativeRecord" },
+      "description": "Infrastructure project initiatives"
+    },
+    "/workspaces/{workspaceId}/kpiUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/TeamKpiUnitRecord" },
+      "description": "Operational sub-unit KPI tracker scores"
+    },
+    "/workspaces/{workspaceId}/supportKeyTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportKeyTicketRecord" },
+      "description": "24/7 merchant support key-input tickets"
+    }
+  }
+}

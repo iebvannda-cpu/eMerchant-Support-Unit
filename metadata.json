@@ -1,0 +1,6 @@
+{
+  "name": "eMerchant Profile & Portfolio Workspace",
+  "description": "Acquiring Operations and Merchant Lifecycle Control Engine for managing merchant profiles, KYC verification, settlement accounts, and onboarding analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

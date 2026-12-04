@@ -1,0 +1,839 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ieb.vannda@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedUser() &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isStr(data.displayName, 1, 120)
+        && (!('photoURL' in data) || isStr(data.photoURL, 0, 512))
+        && (data.role == 'operator' || (data.role == 'admin' && isAdmin()))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isStr(data.email, 3, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'seeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'seeded', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isStr(data.name, 1, 120)
+        && data.seeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMerchant(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'merchant_name_en', 'trading_name_en',
+          'merchant_type', 'business_category', 'outlets', 'cif', 'register_type',
+          'name_status', 'invite_status', 'gateway_status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'merchant_name_en', 'merchant_name_kh',
+          'trading_name_en', 'trading_name_kh', 'merchant_type', 'business_category',
+          'outlets', 'cif', 'new_cif', 'usd_account', 'khr_account', 'register_type',
+          'register_by', 'register_date', 'created_by', 'name_status', 'invite_status',
+          'status', 'gateway_status', 'terminate_by', 'terminate_date', 'terminate_reason',
+          'allow_tip', 'enable_remark', 'tag', 'dormancy_period', 'dormancy_date',
+          'company_phone', 'company_email', 'phone', 'email', 'contact_title',
+          'contact_given_name', 'contact_family_name', 'contact_position', 'refer_by',
+          'referral_id', 'cif_referrer', 'address', 'address_kh', 'website',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is number && data.id >= 1
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && isStr(data.merchant_name_en, 1, 200)
+        && (!('merchant_name_kh' in data) || isStr(data.merchant_name_kh, 0, 200))
+        && isStr(data.trading_name_en, 1, 200)
+        && (!('trading_name_kh' in data) || isStr(data.trading_name_kh, 0, 200))
+        && data.merchant_type in ['In-store', 'Online']
+        && isStr(data.business_category, 1, 120)
+        && data.outlets is number && data.outlets >= 1 && data.outlets <= 100000
+        && isStr(data.cif, 1, 32)
+        && (!('new_cif' in data) || isStr(data.new_cif, 0, 64))
+        && (!('usd_account' in data) || isStr(data.usd_account, 0, 64))
+        && (!('khr_account' in data) || isStr(data.khr_account, 0, 64))
+        && data.register_type in ['MMP', 'Onsite', 'Landing Page']
+        && (!('register_by' in data) || isStr(data.register_by, 0, 120))
+        && (!('register_date' in data) || isStr(data.register_date, 0, 32))
+        && (!('created_by' in data) || isStr(data.created_by, 0, 120))
+        && data.name_status in ['VERIFIED', 'UNVERIFIED']
+        && data.invite_status in ['Active', 'Pending']
+        && (!('status' in data) || isStr(data.status, 0, 40))
+        && data.gateway_status in ['Active', 'Frozen']
+        && (!('terminate_by' in data) || isStr(data.terminate_by, 0, 120))
+        && (!('terminate_date' in data) || isStr(data.terminate_date, 0, 32))
+        && (!('terminate_reason' in data) || isStr(data.terminate_reason, 0, 300))
+        && (!('allow_tip' in data) || data.allow_tip in ['Yes', 'No'])
+        && (!('enable_remark' in data) || data.enable_remark in ['Yes', 'No'])
+        && (!('tag' in data) || isStr(data.tag, 0, 100))
+        && (!('dormancy_period' in data) || isStr(data.dormancy_period, 0, 40))
+        && (!('dormancy_date' in data) || isStr(data.dormancy_date, 0, 32))
+        && (!('company_phone' in data) || isStr(data.company_phone, 0, 64))
+        && (!('company_email' in data) || isStr(data.company_email, 0, 160))
+        && (!('phone' in data) || isStr(data.phone, 0, 64))
+        && (!('email' in data) || isStr(data.email, 0, 160))
+        && (!('contact_title' in data) || isStr(data.contact_title, 0, 32))
+        && (!('contact_given_name' in data) || isStr(data.contact_given_name, 0, 100))
+        && (!('contact_family_name' in data) || isStr(data.contact_family_name, 0, 100))
+        && (!('contact_position' in data) || isStr(data.contact_position, 0, 100))
+        && (!('refer_by' in data) || isStr(data.refer_by, 0, 120))
+        && (!('referral_id' in data) || isStr(data.referral_id, 0, 80))
+        && (!('cif_referrer' in data) || isStr(data.cif_referrer, 0, 64))
+        && (!('address' in data) || isStr(data.address, 0, 300))
+        && (!('address_kh' in data) || isStr(data.address_kh, 0, 300))
+        && (!('website' in data) || isStr(data.website, 0, 240))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMakerChecker(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'cif',
+          'type', 'summary', 'changes', 'patch', 'requestedBy', 'requestedAt',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'cif',
+          'type', 'summary', 'changes', 'patch', 'requestedBy', 'requestedAt',
+          'status', 'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && data.merchantId is number && data.merchantId >= 1
+        && isStr(data.merchantNameEn, 1, 200)
+        && isStr(data.cif, 1, 32)
+        && data.type in ['PROFILE_EDIT', 'GATEWAY_FREEZE', 'GATEWAY_UNFREEZE', 'KYC_VERIFY']
+        && isStr(data.summary, 1, 300)
+        && data.changes is list && data.changes.size() <= 40 && (data.changes.size() == 0 || data.changes[0] is map)
+        && data.patch is map && data.patch.size() <= 45
+        && isStr(data.requestedBy, 1, 120)
+        && isStr(data.requestedAt, 1, 40)
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && (!('reviewedBy' in data) || isStr(data.reviewedBy, 0, 120))
+        && (!('reviewedAt' in data) || isStr(data.reviewedAt, 0, 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'timestamp', 'actor', 'action',
+          'target', 'detail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'timestamp', 'actor', 'action',
+          'target', 'detail', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && isStr(data.timestamp, 1, 40)
+        && isStr(data.actor, 1, 120)
+        && isStr(data.action, 1, 120)
+        && isStr(data.target, 1, 200)
+        && isStr(data.detail, 1, 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOnboardingInspectionRecord(rec) {
+      return rec is map
+        && rec.keys().hasAll(['merchant_profile', 'outlet_details', 'banking_and_financial'])
+        && rec.keys().hasOnly([
+          'merchant_profile', 'outlet_details', 'banking_and_financial',
+          'contact_info', 'system_and_hierarchy', 'timestamps'
+        ])
+        && rec.merchant_profile is map
+        && rec.merchant_profile.keys().hasAll(['merchant_mid', 'merchant_name', 'merchant_id'])
+        && rec.merchant_profile.keys().hasOnly([
+          'merchant_mid', 'merchant_name', 'merchant_id', 'merchant_bussiness_type',
+          'cif', 'registration_type', 'is_online'
+        ])
+        && isStr(rec.merchant_profile.merchant_mid, 1, 64)
+        && isStr(rec.merchant_profile.merchant_name, 1, 200)
+        && rec.merchant_profile.merchant_id is number
+        && rec.outlet_details is map
+        && rec.outlet_details.keys().hasAll(['outlet_id', 'outlet_name'])
+        && rec.outlet_details.keys().hasOnly([
+          'outlet_id', 'outlet_name', 'outlet_city_province', 'outlet_address',
+          'outlet_phone', 'latitude', 'longitude'
+        ])
+        && rec.outlet_details.outlet_id is number
+        && isStr(rec.outlet_details.outlet_name, 1, 200)
+        && rec.banking_and_financial is map
+        && rec.banking_and_financial.keys().hasOnly(['aba_account', 'merchant_currency', 'accept_bakong'])
+        && (!('contact_info' in rec) || (
+          rec.contact_info is map
+          && rec.contact_info.keys().hasOnly(['phone_number', 'email'])
+        ))
+        && (!('system_and_hierarchy' in rec) || (
+          rec.system_and_hierarchy is map
+          && rec.system_and_hierarchy.keys().hasOnly([
+            'status', 'parent', 'pos_parent', 'tag', 'termination', 'deleted', 'tid'
+          ])
+        ))
+        && (!('timestamps' in rec) || (
+          rec.timestamps is map
+          && rec.timestamps.keys().hasOnly(['crdate', 'dormancy_live_date'])
+        ));
+    }
+
+    function isValidOnboardingItem(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'cif',
+          'channel', 'merchantType', 'stage', 'riskRating', 'kycStatus',
+          'assignee', 'submittedAt', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'merchantNameKh',
+          'cif', 'channel', 'merchantType', 'stage', 'riskRating', 'kycStatus',
+          'assignee', 'submittedAt', 'notes', 'inspectionRecord', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && data.merchantId is number && data.merchantId >= 1
+        && isStr(data.merchantNameEn, 1, 200)
+        && (!('merchantNameKh' in data) || isStr(data.merchantNameKh, 0, 200))
+        && isStr(data.cif, 1, 32)
+        && data.channel in ['MMP', 'Onsite', 'Landing Page']
+        && data.merchantType in ['In-store', 'Online']
+        && data.stage in ['Draft', 'Underwriting Review', 'Field Inspection', 'Agreement Signed', 'Active Production']
+        && data.riskRating in ['Low', 'Medium', 'High']
+        && data.kycStatus in ['VERIFIED', 'UNVERIFIED']
+        && isStr(data.assignee, 1, 120)
+        && isStr(data.submittedAt, 1, 40)
+        && isStr(data.notes, 0, 400)
+        && (!('inspectionRecord' in data) || isValidOnboardingInspectionRecord(data.inspectionRecord))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVelocityAlert(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'cif',
+          'rail', 'trigger', 'severity', 'metricValue', 'detectedAt', 'acknowledged',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn', 'cif',
+          'rail', 'trigger', 'severity', 'metricValue', 'detectedAt', 'acknowledged',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && data.merchantId is number && data.merchantId >= 1
+        && isStr(data.merchantNameEn, 1, 200)
+        && isStr(data.cif, 1, 32)
+        && data.rail in ['ABA KHQR', 'CyberSource', 'MPGS', 'PayWay API']
+        && isStr(data.trigger, 1, 240)
+        && data.severity in ['Critical', 'Warning']
+        && isStr(data.metricValue, 1, 64)
+        && isStr(data.detectedAt, 1, 40)
+        && data.acknowledged is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn',
+          'channel', 'priority', 'status', 'subject', 'assignedAgent',
+          'slaRemainingSec', 'ticketCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'merchantId', 'merchantNameEn',
+          'channel', 'priority', 'status', 'subject', 'assignedAgent',
+          'slaRemainingSec', 'ticketCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && data.merchantId is number && data.merchantId >= 1
+        && isStr(data.merchantNameEn, 1, 200)
+        && data.channel in ['Hotline Phone', 'Telegram Bot', 'Email Ticket']
+        && data.priority in ['P1 Critical', 'P2 High', 'P3 Normal']
+        && data.status in ['Open', 'In Progress', 'Escalated', 'Resolved']
+        && isStr(data.subject, 1, 240)
+        && isStr(data.assignedAgent, 1, 120)
+        && data.slaRemainingSec is number && data.slaRemainingSec >= 0
+        && isStr(data.ticketCreatedAt, 1, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectInitiative(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'name', 'code', 'lead',
+          'targetDate', 'progress', 'risk', 'status', 'unit',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'name', 'code', 'lead',
+          'targetDate', 'progress', 'risk', 'status', 'unit', 'dependency',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && isStr(data.name, 1, 200)
+        && isStr(data.code, 1, 40)
+        && isStr(data.lead, 1, 120)
+        && isStr(data.targetDate, 1, 32)
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.risk in ['Low', 'Medium', 'At-Risk']
+        && data.status in ['Not Start/Todo', 'On Track', 'In Review', 'Dependency', 'Blocked', 'Completed']
+        && isStr(data.unit, 1, 100)
+        && (!('dependency' in data) || isStr(data.dependency, 0, 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeamKpiUnit(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'unitName', 'lead', 'headcount',
+          'achievedPoints', 'pointCap', 'slaBonus', 'turnaroundTarget',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'unitName', 'lead', 'headcount',
+          'achievedPoints', 'pointCap', 'slaBonus', 'turnaroundTarget',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && data.unitName in ['Underwriting', 'Report & Creation', 'Monitoring Suspicious', 'Card Support & Dev', 'Support Project Mgmt']
+        && isStr(data.lead, 1, 120)
+        && data.headcount is number && data.headcount >= 1
+        && data.achievedPoints is number && data.achievedPoints >= 0
+        && data.pointCap is number && data.pointCap >= 1
+        && data.slaBonus is number && data.slaBonus >= 0
+        && isStr(data.turnaroundTarget, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportKeyTicket(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceId', 'loggedBy', 'ticketCreatedAt', 'ticketUpdatedAt',
+          'communicationType', 'priority', 'taskCategory', 'subCategory', 'itemIssue',
+          'merchantId', 'merchantName', 'terminalId', 'accountNumber', 'contactNumber',
+          'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceId', 'loggedBy', 'ticketCreatedAt', 'ticketUpdatedAt',
+          'communicationType', 'priority', 'taskCategory', 'subCategory', 'itemIssue',
+          'merchantId', 'merchantName', 'terminalId', 'accountNumber', 'contactNumber',
+          'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId)
+        && isStr(data.loggedBy, 1, 120)
+        && isStr(data.ticketCreatedAt, 1, 40)
+        && isStr(data.ticketUpdatedAt, 1, 40)
+        && data.communicationType in ['Phone call', 'Telegram', 'Email', 'Internal Referral']
+        && data.priority in ['Critical', 'High', 'Medium', 'Low']
+        && data.taskCategory in ['24/7 Support', 'CREDIT CARD', 'KHQR', 'POS', 'PayWay Online', 'QR API', 'SOUNDBOX', 'Self-Service (ATM / CRM)']
+        && isStr(data.subCategory, 1, 120)
+        && isStr(data.itemIssue, 1, 200)
+        && isStr(data.merchantId, 1, 64)
+        && isStr(data.merchantName, 1, 200)
+        && isStr(data.terminalId, 0, 64)
+        && isStr(data.accountNumber, 0, 64)
+        && isStr(data.contactNumber, 0, 64)
+        && isStr(data.description, 1, 1000)
+        && data.status in ['Open', 'Processing', 'Escalated', 'Resolved', 'Closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Match Blocks
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+            && incoming().role == existing().role)
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser()
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().id == workspaceId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'seeded', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /merchants/{merchantDocId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(merchantDocId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(merchantDocId)
+          && isValidMerchant(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(merchantDocId)
+          && isValidMerchant(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'merchant_name_en', 'merchant_name_kh', 'trading_name_en', 'trading_name_kh',
+              'merchant_type', 'business_category', 'outlets', 'new_cif',
+              'usd_account', 'khr_account', 'register_type', 'register_by', 'register_date',
+              'created_by', 'name_status', 'invite_status', 'status', 'gateway_status',
+              'terminate_by', 'terminate_date', 'terminate_reason', 'allow_tip',
+              'enable_remark', 'tag', 'dormancy_period', 'dormancy_date',
+              'company_phone', 'company_email', 'phone', 'email',
+              'contact_title', 'contact_given_name', 'contact_family_name',
+              'contact_position', 'refer_by', 'referral_id', 'cif_referrer',
+              'address', 'address_kh', 'website', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['gateway_status', 'status', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(merchantDocId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /makerCheckerRequests/{requestId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(requestId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(requestId)
+          && isValidMakerChecker(incoming())
+          && incoming().id == requestId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(requestId)
+          && isValidMakerChecker(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            (existing().status == 'Pending'
+              && incoming().status in ['Approved', 'Rejected']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(requestId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming())
+          && incoming().id == logId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update, delete: if false;
+      }
+
+      match /onboardingItems/{itemId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && isValidOnboardingItem(incoming())
+          && incoming().id == itemId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && isValidOnboardingItem(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            (existing().stage != 'Active Production'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'kycStatus', 'updatedAt'])) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['riskRating', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'merchantNameEn', 'cif', 'channel', 'merchantType', 'stage',
+              'riskRating', 'kycStatus', 'notes', 'inspectionRecord', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(itemId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /velocityAlerts/{alertId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(alertId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(alertId)
+          && isValidVelocityAlert(incoming())
+          && incoming().id == alertId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(alertId)
+          && isValidVelocityAlert(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            (existing().acknowledged == false
+              && incoming().acknowledged == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(alertId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /supportTickets/{ticketId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && isValidSupportTicket(incoming())
+          && incoming().id == ticketId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && isValidSupportTicket(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            ((existing().status != 'Resolved' || incoming().status == 'In Progress')
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'slaRemainingSec', 'updatedAt']))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /projects/{projectId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(projectId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(projectId)
+          && isValidProjectInitiative(incoming())
+          && incoming().id == projectId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(projectId)
+          && isValidProjectInitiative(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(projectId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /kpiUnits/{unitId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(unitId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(unitId)
+          && isValidTeamKpiUnit(incoming())
+          && incoming().id == unitId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(unitId)
+          && isValidTeamKpiUnit(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['achievedPoints', 'updatedAt'])
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(unitId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /supportKeyTickets/{ticketId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser()
+          && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && isValidSupportKeyTicket(incoming())
+          && incoming().id == ticketId
+          && incoming().ownerId == request.auth.uid
+          && incoming().workspaceId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && isValidSupportKeyTicket(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().ticketCreatedAt == existing().ticketCreatedAt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin())
+          && (
+            isAdmin() ||
+            ((existing().status != 'Closed' || incoming().status == 'Open')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'loggedBy', 'ticketUpdatedAt', 'communicationType', 'priority',
+                'taskCategory', 'subCategory', 'itemIssue', 'merchantId',
+                'merchantName', 'terminalId', 'accountNumber', 'contactNumber',
+                'description', 'status', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(ticketId)
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+  }
+}

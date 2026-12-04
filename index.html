@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>eMerchant Profile &amp; Portfolio Workspace</title>
+    <meta
+      name="description"
+      content="Acquiring Operations and Merchant Lifecycle Control Engine for managing merchant profiles, KYC verification, settlement accounts, and onboarding analytics."
+    />
+    <meta property="og:title" content="eMerchant Profile &amp; Portfolio Workspace" />
+    <meta
+      property="og:description"
+      content="Acquiring Operations and Merchant Lifecycle Control Engine for managing merchant profiles, KYC verification, settlement accounts, and onboarding analytics."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('emerchant_workspace_theme_v1');
+          var theme = saved === 'light' ? 'light' : 'dark';
+          var root = document.documentElement;
+          root.classList.toggle('dark', theme === 'dark');
+          root.setAttribute('data-theme', theme);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="glass-canvas-bg bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased selection:bg-[#9be92b] selection:text-[#0b0c0e]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
