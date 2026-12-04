@@ -141,7 +141,19 @@ function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed === null || parsed === undefined) return fallback;
+    if (Array.isArray(fallback)) {
+      if (!Array.isArray(parsed)) return fallback;
+      return parsed.filter(
+        (item) => item !== null && typeof item === 'object',
+      ) as T;
+    }
+    if (typeof fallback === 'object' && fallback !== null) {
+      if (typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+      return { ...fallback, ...(parsed as Record<string, unknown>) } as T;
+    }
+    return parsed as T;
   } catch {
     return fallback;
   }

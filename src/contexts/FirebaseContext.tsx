@@ -26,10 +26,18 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [authBusy, setAuthBusy] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-    });
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (nextUser) => {
+        setUser(nextUser);
+        setAuthReady(true);
+      },
+      (err) => {
+        console.error('Firebase auth state error:', err);
+        setUser(null);
+        setAuthReady(true);
+      },
+    );
     return () => unsubscribe();
   }, []);
 
