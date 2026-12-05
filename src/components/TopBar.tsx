@@ -34,6 +34,7 @@ const VIEW_LABELS: Record<WorkspaceView, string> = {
   projects: 'Project Management',
   kpi: 'Team KPI Tracker',
   settlements: 'Settlements & Clearing',
+  users: 'User Management',
   audit: 'System Audit Trail',
   settings: 'Setting',
 };

@@ -107,6 +107,7 @@ export type WorkspaceView =
   | 'projects'
   | 'kpi'
   | 'settlements'
+  | 'users'
   | 'audit'
   | 'settings';
 

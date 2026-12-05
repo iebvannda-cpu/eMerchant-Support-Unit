@@ -10,6 +10,7 @@ import {
   PanelLeftOpen,
   Settings,
   Trophy,
+  Users,
   X,
 } from 'lucide-react';
 import type { WorkspaceView } from '../types/merchant';
@@ -45,6 +46,7 @@ export const WORKSPACE_UTILITY_ITEMS: Array<{
   icon: typeof Landmark;
 }> = [
   { id: 'settlements', label: 'Settlements', icon: Landmark },
+  { id: 'users', label: 'User Management', icon: Users },
   { id: 'audit', label: 'Audit Trail', icon: History },
 ];
 

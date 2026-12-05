@@ -29,28 +29,29 @@ import { SupportCenterView } from './components/SupportCenterView';
 import { TeamKpiTrackerView } from './components/TeamKpiTrackerView';
 import { TopBar } from './components/TopBar';
 import { TransactionActivityTrendChart } from './components/TransactionActivityTrendChart';
+import { UserManagementView } from './components/UserManagementView';
 import { VolumeRiskView } from './components/VolumeRiskView';
 import { useFirebaseAuth } from './contexts/FirebaseContext';
+
 import {
-  acknowledgeAlertInFirestore,
   appendAuditLogInFirestore,
-  batchUpsertSupportKeyTicketsInFirestore,
   createMakerCheckerInFirestore,
-  createMerchantInFirestore,
-  createOnboardingItemInFirestore,
-  deleteSupportKeyTicketInFirestore,
-  ensureUserAndWorkspace,
-  resetWorkspaceInFirestore,
-  subscribeWorkspaceCollections,
-  updateKpiUnitInFirestore,
   updateMakerCheckerDecisionInFirestore,
   updateMerchantFieldsInFirestore,
+  createMerchantInFirestore,
+  createOnboardingItemInFirestore,
   updateOnboardingItemInFirestore,
-  updateProjectInFirestore,
+  acknowledgeAlertInFirestore,
   updateTicketStatusInFirestore,
-  upsertMerchantsInFirestore,
   upsertSupportKeyTicketInFirestore,
+  batchUpsertSupportKeyTicketsInFirestore,
+  deleteSupportKeyTicketInFirestore,
+  updateProjectInFirestore,
+  updateKpiUnitInFirestore,
+  resetWorkspaceInFirestore,
+  upsertMerchantsInFirestore,
 } from './utils/firestoreWorkspace';
+
 import {
   SEED_AUDIT_LOGS,
   SEED_MAKER_CHECKER_REQUESTS,
@@ -338,68 +339,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  // Firestore Workspace Synchronization (only when authenticated)
-  useEffect(() => {
-    if (!authReady || !user) return;
 
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-
-    void (async () => {
-      try {
-        await ensureUserAndWorkspace(user);
-        if (!active) return;
-        unsubscribe = subscribeWorkspaceCollections(
-          user.uid,
-          {
-            onMerchants: (items) => {
-              if (active && items.length > 0) setMerchants(items);
-            },
-            onRequests: (items) => {
-              if (active) setRequests(items);
-            },
-            onAuditLogs: (items) => {
-              if (active) setAuditLogs(items);
-            },
-            onOnboarding: (items) => {
-              if (active) setOnboardingPipeline(items);
-            },
-            onAlerts: (items) => {
-              if (active) setAlerts(items);
-            },
-            onTickets: (items) => {
-              if (active) setTickets(items);
-            },
-            onProjects: (items) => {
-              if (active) setProjects(items);
-            },
-            onKpiUnits: (items) => {
-              if (active) setKpiUnits(items);
-            },
-            onSupportKeyTickets: (items) => {
-              if (active) setKeyTickets(items);
-            },
-          },
-          (err) => {
-            if (active) {
-              setCloudError(
-                err instanceof Error ? err : new Error(String(err)),
-              );
-            }
-          },
-        );
-      } catch (err) {
-        if (active) {
-          setCloudError(err instanceof Error ? err : new Error(String(err)));
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, [authReady, user]);
 
   const filteredMerchants = useMemo(
     () => filterMerchants(merchants, filters),
@@ -1573,6 +1513,10 @@ export default function App() {
             onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
             onNotify={setToastMessage}
           />
+        )}
+
+        {activeView === 'users' && (
+          <UserManagementView onNotify={setToastMessage} />
         )}
 
         {activeView === 'audit' && <AuditTrailView logs={auditLogs} />}

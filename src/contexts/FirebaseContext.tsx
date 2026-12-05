@@ -1,12 +1,19 @@
 import {
   createContext,
   useContext,
-  useEffect,
   useState,
   type ReactNode,
 } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, signInWithGoogle, signOutUser } from '../firebase';
+import type { User } from 'firebase/auth';
+
+interface MockUser {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  emailVerified: boolean;
+  isAnonymous: boolean;
+}
 
 interface FirebaseContextValue {
   user: User | null;
@@ -21,42 +28,44 @@ const FirebaseContext = createContext<FirebaseContextValue | undefined>(
 );
 
 export function FirebaseProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(() => {
+    try {
+      const saved = window.localStorage.getItem('emerchant_mock_user_v1');
+      if (saved) {
+        return JSON.parse(saved) as User;
+      }
+    } catch {}
+    return null;
+  });
+  const [authReady] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      (nextUser) => {
-        setUser(nextUser);
-        setAuthReady(true);
-      },
-      (err) => {
-        console.error('Firebase auth state error:', err);
-        setUser(null);
-        setAuthReady(true);
-      },
-    );
-    return () => unsubscribe();
-  }, []);
 
   const signIn = async () => {
     setAuthBusy(true);
+    await new Promise((r) => setTimeout(r, 400));
+    const mockUser = {
+      uid: 'user_local_demo',
+      displayName: 'IEB Vannda',
+      email: 'ieb.vannda@gmail.com',
+      photoURL: '',
+      emailVerified: true,
+      isAnonymous: false,
+    } as unknown as User;
+    setUser(mockUser);
     try {
-      await signInWithGoogle();
-    } finally {
-      setAuthBusy(false);
-    }
+      window.localStorage.setItem('emerchant_mock_user_v1', JSON.stringify(mockUser));
+    } catch {}
+    setAuthBusy(false);
   };
 
   const signOut = async () => {
     setAuthBusy(true);
+    await new Promise((r) => setTimeout(r, 300));
+    setUser(null);
     try {
-      await signOutUser();
-    } finally {
-      setAuthBusy(false);
-    }
+      window.localStorage.removeItem('emerchant_mock_user_v1');
+    } catch {}
+    setAuthBusy(false);
   };
 
   return (
