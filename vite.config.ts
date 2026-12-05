@@ -9,7 +9,7 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
-    base: '/eMerchant-Support-Unit/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
