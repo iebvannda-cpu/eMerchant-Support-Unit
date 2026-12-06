@@ -744,7 +744,7 @@ export function normalizeImportedMerchantRow(
   row: Record<string, unknown>,
   index: number,
 ): Merchant {
-  const normalizedMap: Record<string, string> = {};
+  const normalizedMap: Record<string, string> = Object.create(null);
   for (const [k, v] of Object.entries(row)) {
     const strVal = String(v ?? '').trim();
     normalizedMap[k.trim().toLowerCase()] = strVal;

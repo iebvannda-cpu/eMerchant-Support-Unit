@@ -1,4 +1,3 @@
-import type { User } from 'firebase/auth';
 import {
   Download,
   FileSpreadsheet,
@@ -9,6 +8,7 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import type { WorkspaceUser } from '../contexts/FirebaseContext';
 import { HoverSlideButton } from './HoverSlideButton';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 import type { ThemeMode } from '../utils/themeLogic';
@@ -37,7 +37,7 @@ interface SettingsViewProps {
   onDownloadTemplate: () => void;
   onExportCsv: () => void;
   onResetWorkspaceData: () => void;
-  user: User | null;
+  user: WorkspaceUser | null;
   authBusy: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -282,8 +282,8 @@ export function SettingsView({
               </p>
               <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
                 {user
-                  ? 'Changes are synchronized with your Firestore workspace.'
-                  : 'Sign in with Google to synchronize portfolio data across sessions.'}
+                  ? 'Changes are saved locally in your browser workspace.'
+                  : 'Sign in as local operator to attribute audit trail entries.'}
               </p>
             </div>
             {user ? (

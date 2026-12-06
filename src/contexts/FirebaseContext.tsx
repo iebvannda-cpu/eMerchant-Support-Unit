@@ -4,19 +4,18 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { User } from 'firebase/auth';
 
-interface MockUser {
+export interface WorkspaceUser {
   uid: string;
-  displayName: string;
-  email: string;
-  photoURL?: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
   emailVerified: boolean;
   isAnonymous: boolean;
 }
 
 interface FirebaseContextValue {
-  user: User | null;
+  user: WorkspaceUser | null;
   authReady: boolean;
   authBusy: boolean;
   signIn: () => Promise<void>;
@@ -27,14 +26,28 @@ const FirebaseContext = createContext<FirebaseContextValue | undefined>(
   undefined,
 );
 
+const STORAGE_KEY = 'emerchant_local_operator_v1';
+
 export function FirebaseProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
+  const [user, setUser] = useState<WorkspaceUser | null>(() => {
     try {
-      const saved = window.localStorage.getItem('emerchant_mock_user_v1');
+      const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return JSON.parse(saved) as User;
+        const parsed = JSON.parse(saved) as Partial<WorkspaceUser>;
+        if (parsed && typeof parsed.uid === 'string') {
+          return {
+            uid: parsed.uid,
+            displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
+            email: typeof parsed.email === 'string' ? parsed.email : null,
+            photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
+            emailVerified: Boolean(parsed.emailVerified),
+            isAnonymous: Boolean(parsed.isAnonymous),
+          };
+        }
       }
-    } catch {}
+    } catch {
+      // Ignore malformed storage entries
+    }
     return null;
   });
   const [authReady] = useState(true);
@@ -42,29 +55,33 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
   const signIn = async () => {
     setAuthBusy(true);
-    await new Promise((r) => setTimeout(r, 400));
-    const mockUser = {
+    await new Promise((r) => setTimeout(r, 250));
+    const localOperator: WorkspaceUser = {
       uid: 'user_local_demo',
       displayName: 'IEB Vannda',
       email: 'ieb.vannda@gmail.com',
-      photoURL: '',
+      photoURL: null,
       emailVerified: true,
       isAnonymous: false,
-    } as unknown as User;
-    setUser(mockUser);
+    };
+    setUser(localOperator);
     try {
-      window.localStorage.setItem('emerchant_mock_user_v1', JSON.stringify(mockUser));
-    } catch {}
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localOperator));
+    } catch {
+      // Ignore storage quota errors
+    }
     setAuthBusy(false);
   };
 
   const signOut = async () => {
     setAuthBusy(true);
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 200));
     setUser(null);
     try {
-      window.localStorage.removeItem('emerchant_mock_user_v1');
-    } catch {}
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     setAuthBusy(false);
   };
 

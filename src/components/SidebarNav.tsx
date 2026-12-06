@@ -4,7 +4,6 @@ import {
   FolderKanban,
   Headphones,
   History,
-  Landmark,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,9 +42,8 @@ export const WORKSPACE_NAV_ITEMS: Array<{
 export const WORKSPACE_UTILITY_ITEMS: Array<{
   id: WorkspaceView;
   label: string;
-  icon: typeof Landmark;
+  icon: typeof History;
 }> = [
-  { id: 'settlements', label: 'Settlements', icon: Landmark },
   { id: 'users', label: 'User Management', icon: Users },
   { id: 'audit', label: 'Audit Trail', icon: History },
 ];

@@ -1,6 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { firebaseConfig } from '../firebase';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -15,12 +14,6 @@ function formatErrorMessage(raw: string): string {
   try {
     const parsed = JSON.parse(raw) as { error?: string; path?: string };
     const inner = parsed.error ?? raw;
-    if (inner.includes("Free daily read units per project")) {
-      return `Daily free Firestore read quota exceeded. Upgrade or inspect database usage at https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`;
-    }
-    if (inner.includes('Quota exceeded')) {
-      return 'Firestore free-tier daily quota exceeded. Quota resets tomorrow.';
-    }
     return parsed.path ? `${inner} (${parsed.path})` : inner;
   } catch {
     return raw;

@@ -1,4 +1,3 @@
-import type { User } from 'firebase/auth';
 import {
   ChevronRight,
   LogIn,
@@ -8,6 +7,7 @@ import {
   Plus,
   Sun,
 } from 'lucide-react';
+import type { WorkspaceUser } from '../contexts/FirebaseContext';
 import type { WorkspaceView } from '../types/merchant';
 import type { ThemeMode } from '../utils/themeLogic';
 import { sanitizeHttpUrl } from '../utils/urlSecurity';
@@ -19,7 +19,7 @@ interface TopBarProps {
   onOpenOnboardModal: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  user: User | null;
+  user: WorkspaceUser | null;
   authReady: boolean;
   authBusy: boolean;
   onSignIn: () => void;
