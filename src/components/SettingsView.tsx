@@ -9,6 +9,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { WorkspaceUser } from '../contexts/FirebaseContext';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { HoverSlideButton } from './HoverSlideButton';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
 import type { ThemeMode } from '../utils/themeLogic';
@@ -282,8 +283,12 @@ export function SettingsView({
               </p>
               <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
                 {user
-                  ? 'Changes are saved locally in your browser workspace.'
-                  : 'Sign in as local operator to attribute audit trail entries.'}
+                  ? isSupabaseConfigured
+                    ? 'Changes are synchronized with your Supabase workspace.'
+                    : 'Changes are saved locally in your browser workspace.'
+                  : isSupabaseConfigured
+                    ? 'Sign in with Google to synchronize portfolio data with Supabase.'
+                    : 'Sign in as local operator to attribute audit trail entries.'}
               </p>
             </div>
             {user ? (

@@ -33,24 +33,25 @@ import { UserManagementView } from './components/UserManagementView';
 import { VolumeRiskView } from './components/VolumeRiskView';
 import { useFirebaseAuth } from './contexts/FirebaseContext';
 
+import { isSupabaseConfigured } from './lib/supabase';
 import {
-  appendAuditLogInFirestore,
-  createMakerCheckerInFirestore,
-  updateMakerCheckerDecisionInFirestore,
-  updateMerchantFieldsInFirestore,
-  createMerchantInFirestore,
-  createOnboardingItemInFirestore,
-  updateOnboardingItemInFirestore,
-  acknowledgeAlertInFirestore,
-  updateTicketStatusInFirestore,
-  upsertSupportKeyTicketInFirestore,
-  batchUpsertSupportKeyTicketsInFirestore,
-  deleteSupportKeyTicketInFirestore,
-  updateProjectInFirestore,
-  updateKpiUnitInFirestore,
-  resetWorkspaceInFirestore,
-  upsertMerchantsInFirestore,
-} from './utils/firestoreWorkspace';
+  appendAuditLogInSupabase,
+  batchUpsertSupportKeyTicketsInSupabase,
+  createMakerCheckerInSupabase,
+  deleteSupportKeyTicketInSupabase,
+  loadWorkspaceFromSupabase,
+  resetWorkspaceInSupabase,
+  saveWorkspacePreferencesInSupabase,
+  updateMakerCheckerDecisionInSupabase,
+  upsertKpiUnitInSupabase,
+  upsertMerchantInSupabase,
+  upsertMerchantsInSupabase,
+  upsertOnboardingItemInSupabase,
+  upsertProjectInSupabase,
+  upsertSupportKeyTicketInSupabase,
+  upsertSupportTicketInSupabase,
+  upsertVelocityAlertInSupabase,
+} from './utils/supabaseWorkspace';
 
 import {
   SEED_AUDIT_LOGS,
@@ -269,6 +270,45 @@ export default function App() {
     });
   };
 
+  // Hydrate workspace from Supabase when configured
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authReady) return;
+    let active = true;
+
+    loadWorkspaceFromSupabase()
+      .then((snapshot) => {
+        if (!active || !snapshot) return;
+        if (snapshot.merchants) {
+          setMerchants(snapshot.merchants.map(hydrateMerchantRecord));
+        }
+        if (snapshot.requests) setRequests(snapshot.requests);
+        if (snapshot.auditLogs) setAuditLogs(snapshot.auditLogs);
+        if (snapshot.onboardingPipeline) {
+          setOnboardingPipeline(
+            snapshot.onboardingPipeline.map(hydrateOnboardingPipelineItem),
+          );
+        }
+        if (snapshot.alerts) setAlerts(snapshot.alerts);
+        if (snapshot.tickets) setTickets(snapshot.tickets);
+        if (snapshot.keyTickets) setKeyTickets(snapshot.keyTickets);
+        if (snapshot.projects) setProjects(snapshot.projects);
+        if (snapshot.kpiUnits) setKpiUnits(snapshot.kpiUnits);
+        if (snapshot.preferences) {
+          setPreferences({
+            ...DEFAULT_WORKSPACE_PREFERENCES,
+            ...snapshot.preferences,
+          });
+        }
+      })
+      .catch(() => {
+        // Keep cached local workspace state if Supabase tables are not initialized yet
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authReady, user?.uid]);
+
   // Persist workspace state
   useEffect(() => {
     try {
@@ -428,8 +468,8 @@ export default function App() {
       detail,
     };
     setAuditLogs((prev) => [entry, ...prev]);
-    if (user) {
-      runCloudSync(appendAuditLogInFirestore(user.uid, entry));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(appendAuditLogInSupabase(entry));
     }
   };
 
@@ -571,8 +611,8 @@ export default function App() {
     };
 
     setRequests((prev) => [newReq, ...prev]);
-    if (user) {
-      runCloudSync(createMakerCheckerInFirestore(user.uid, newReq));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(createMakerCheckerInSupabase(newReq));
     }
     appendAuditLog(
       'Queued Maker-Checker Request',
@@ -601,24 +641,18 @@ export default function App() {
 
     setMerchants(result.merchants);
     setRequests(result.requests);
-    if (user) {
-      runCloudSync(
-        updateMakerCheckerDecisionInFirestore(
-          user.uid,
-          requestId,
-          decision,
-          currentActor,
-          reviewedAt,
-        ),
-      );
+    if (isSupabaseConfigured && user) {
+      const updatedRequest = result.requests.find((r) => r.id === requestId);
+      if (updatedRequest) {
+        runCloudSync(updateMakerCheckerDecisionInSupabase(updatedRequest));
+      }
       if (decision === 'Approved') {
-        runCloudSync(
-          updateMerchantFieldsInFirestore(
-            user.uid,
-            result.appliedRequest.merchantId,
-            result.appliedRequest.patch,
-          ),
+        const updatedMerchant = result.merchants.find(
+          (m) => m.id === result.appliedRequest!.merchantId,
         );
+        if (updatedMerchant) {
+          runCloudSync(upsertMerchantInSupabase(updatedMerchant));
+        }
       }
     }
     appendAuditLog(
@@ -701,9 +735,9 @@ export default function App() {
 
     setMerchants((prev) => [created, ...prev]);
     setOnboardingPipeline((prev) => [newOnboardingItem, ...prev]);
-    if (user) {
-      runCloudSync(createMerchantInFirestore(user.uid, created));
-      runCloudSync(createOnboardingItemInFirestore(user.uid, newOnboardingItem));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertMerchantInSupabase(created));
+      runCloudSync(upsertOnboardingItemInSupabase(newOnboardingItem));
     }
     setActiveView('portfolio');
     appendAuditLog(
@@ -723,17 +757,20 @@ export default function App() {
     const nextKyc =
       nextStage === 'Active Production' ? 'VERIFIED' : target.kycStatus;
 
+    const updatedItem: OnboardingPipelineItem = {
+      ...target,
+      stage: nextStage,
+      kycStatus: nextKyc,
+    };
+
     setOnboardingPipeline((prev) =>
-      prev.map((item) =>
-        item.id === itemId
-          ? {
-              ...item,
-              stage: nextStage,
-              kycStatus: nextKyc,
-            }
-          : item,
-      ),
+      prev.map((item) => (item.id === itemId ? updatedItem : item)),
     );
+
+    const verifiedMerchant =
+      nextStage === 'Active Production'
+        ? merchants.find((m) => m.id === target.merchantId)
+        : undefined;
 
     if (nextStage === 'Active Production') {
       setMerchants((prev) =>
@@ -743,16 +780,12 @@ export default function App() {
       );
     }
 
-    if (user) {
-      runCloudSync(
-        updateOnboardingItemInFirestore(user.uid, itemId, {
-          stage: nextStage,
-          kycStatus: nextKyc,
-        }),
-      );
-      if (nextStage === 'Active Production') {
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertOnboardingItemInSupabase(updatedItem));
+      if (verifiedMerchant) {
         runCloudSync(
-          updateMerchantFieldsInFirestore(user.uid, target.merchantId, {
+          upsertMerchantInSupabase({
+            ...verifiedMerchant,
             name_status: 'VERIFIED',
           }),
         );
@@ -770,15 +803,12 @@ export default function App() {
   const handleUpdateOnboardingRisk = (itemId: string, risk: RiskRating) => {
     const target = onboardingPipeline.find((p) => p.id === itemId);
     if (!target) return;
+    const updatedRiskItem = { ...target, riskRating: risk };
     setOnboardingPipeline((prev) =>
-      prev.map((item) =>
-        item.id === itemId ? { ...item, riskRating: risk } : item,
-      ),
+      prev.map((item) => (item.id === itemId ? updatedRiskItem : item)),
     );
-    if (user) {
-      runCloudSync(
-        updateOnboardingItemInFirestore(user.uid, itemId, { riskRating: risk }),
-      );
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertOnboardingItemInSupabase(updatedRiskItem));
     }
     appendAuditLog(
       'Updated Risk Rating',
@@ -806,38 +836,20 @@ export default function App() {
         : undefined;
 
     if (matchedMerchant && matchedMerchant.name_status !== 'VERIFIED') {
+      const updatedMerchant: Merchant = {
+        ...matchedMerchant,
+        name_status: 'VERIFIED',
+      };
       setMerchants((prev) =>
-        prev.map((m) =>
-          m.id === matchedMerchant.id ? { ...m, name_status: 'VERIFIED' } : m,
-        ),
+        prev.map((m) => (m.id === matchedMerchant.id ? updatedMerchant : m)),
       );
-      if (user) {
-        runCloudSync(
-          updateMerchantFieldsInFirestore(user.uid, matchedMerchant.id, {
-            name_status: 'VERIFIED',
-          }),
-        );
+      if (isSupabaseConfigured && user) {
+        runCloudSync(upsertMerchantInSupabase(updatedMerchant));
       }
     }
 
-    if (user) {
-      if (isEdit) {
-        runCloudSync(
-          updateOnboardingItemInFirestore(user.uid, item.id, {
-            merchantNameEn: item.merchantNameEn,
-            cif: item.cif,
-            channel: item.channel,
-            merchantType: item.merchantType,
-            stage: item.stage,
-            riskRating: item.riskRating,
-            kycStatus: item.kycStatus,
-            notes: item.notes,
-            inspectionRecord: item.inspectionRecord,
-          }),
-        );
-      } else {
-        runCloudSync(createOnboardingItemInFirestore(user.uid, item));
-      }
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertOnboardingItemInSupabase(item));
     }
     appendAuditLog(
       isEdit
@@ -880,20 +892,16 @@ export default function App() {
       return;
     }
 
+    const updatedMerchant: Merchant = {
+      ...merchant,
+      gateway_status: nextStatus,
+      status: nextStatus,
+    };
     setMerchants((prev) =>
-      prev.map((m) =>
-        m.id === merchant.id
-          ? { ...m, gateway_status: nextStatus, status: nextStatus }
-          : m,
-      ),
+      prev.map((m) => (m.id === merchant.id ? updatedMerchant : m)),
     );
-    if (user) {
-      runCloudSync(
-        updateMerchantFieldsInFirestore(user.uid, merchant.id, {
-          gateway_status: nextStatus,
-          status: nextStatus,
-        }),
-      );
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertMerchantInSupabase(updatedMerchant));
     }
     appendAuditLog(
       nextStatus === 'Frozen'
@@ -910,11 +918,12 @@ export default function App() {
   const handleAcknowledgeAlert = (alertId: string) => {
     const target = alerts.find((a) => a.id === alertId);
     if (!target) return;
+    const updatedAlert: VelocityAlert = { ...target, acknowledged: true };
     setAlerts((prev) =>
-      prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a)),
+      prev.map((a) => (a.id === alertId ? updatedAlert : a)),
     );
-    if (user && !target.acknowledged) {
-      runCloudSync(acknowledgeAlertInFirestore(user.uid, alertId));
+    if (isSupabaseConfigured && user && !target.acknowledged) {
+      runCloudSync(upsertVelocityAlertInSupabase(updatedAlert));
     }
     appendAuditLog(
       'Acknowledged Velocity Alert',
@@ -944,10 +953,8 @@ export default function App() {
           : t,
       ),
     );
-    if (user) {
-      runCloudSync(
-        updateTicketStatusInFirestore(user.uid, ticketId, status, nextSla),
-      );
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertSupportTicketInSupabase(target, status, nextSla));
     }
     appendAuditLog(
       `Ticket ${status}`,
@@ -963,8 +970,8 @@ export default function App() {
         ? prev.map((t) => (t.id === ticket.id ? ticket : t))
         : [ticket, ...prev],
     );
-    if (user) {
-      runCloudSync(upsertSupportKeyTicketInFirestore(user.uid, ticket));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertSupportKeyTicketInSupabase(ticket));
     }
     appendAuditLog(
       isEdit ? 'Updated 24/7 Support Ticket' : 'Logged 24/7 Support Ticket',
@@ -991,8 +998,8 @@ export default function App() {
         b.createdAt.localeCompare(a.createdAt),
       );
     });
-    if (user) {
-      runCloudSync(batchUpsertSupportKeyTicketsInFirestore(user.uid, imported));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(batchUpsertSupportKeyTicketsInSupabase(imported));
     }
     appendAuditLog(
       'Imported 24/7 Tickets CSV',
@@ -1007,8 +1014,8 @@ export default function App() {
   const handleDeleteKeyTicket = (ticketId: string) => {
     const target = keyTickets.find((t) => t.id === ticketId);
     setKeyTickets((prev) => prev.filter((t) => t.id !== ticketId));
-    if (user) {
-      runCloudSync(deleteSupportKeyTicketInFirestore(user.uid, ticketId));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(deleteSupportKeyTicketInSupabase(ticketId));
     }
     if (target) {
       appendAuditLog(
@@ -1052,10 +1059,8 @@ export default function App() {
           : p,
       ),
     );
-    if (user) {
-      runCloudSync(
-        updateProjectInFirestore(user.uid, projectId, next, nextProgress),
-      );
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertProjectInSupabase(target, next, nextProgress));
     }
     appendAuditLog(
       'Updated Project Status',
@@ -1087,10 +1092,8 @@ export default function App() {
           : p,
       ),
     );
-    if (user) {
-      runCloudSync(
-        updateProjectInFirestore(user.uid, projectId, nextStatus, nextProgress),
-      );
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertProjectInSupabase(target, nextStatus, nextProgress));
     }
     setToastMessage(`${target.code} progress updated to ${nextProgress}%`);
   };
@@ -1106,8 +1109,8 @@ export default function App() {
           : u,
       ),
     );
-    if (user) {
-      runCloudSync(updateKpiUnitInFirestore(user.uid, unitId, nextPoints));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(upsertKpiUnitInSupabase(target, nextPoints));
     }
     setToastMessage(
       `${target.unitName} points ${delta > 0 ? `+${delta}` : delta}`,
@@ -1128,8 +1131,19 @@ export default function App() {
     setKpiUnits(SEED_TEAM_KPI_UNITS);
     setFilters(DEFAULT_FILTERS);
     setSelectedMerchantId(null);
-    if (user) {
-      runCloudSync(resetWorkspaceInFirestore(user.uid));
+    if (isSupabaseConfigured && user) {
+      runCloudSync(
+        resetWorkspaceInSupabase({
+          merchants: SEED_MERCHANTS,
+          requests: SEED_MAKER_CHECKER_REQUESTS,
+          onboardingPipeline: SEED_ONBOARDING_PIPELINE,
+          alerts: SEED_VELOCITY_ALERTS,
+          tickets: SEED_SUPPORT_TICKETS,
+          keyTickets: SEED_SUPPORT_KEY_TICKETS,
+          projects: SEED_PROJECTS,
+          kpiUnits: SEED_TEAM_KPI_UNITS,
+        }),
+      );
       appendAuditLog(
         'Restored Workspace Seed',
         'Portfolio & Ops Collections',
@@ -1197,13 +1211,9 @@ export default function App() {
       );
 
       setMerchants(nextMerchants);
-      if (user) {
+      if (isSupabaseConfigured && user) {
         runCloudSync(
-          upsertMerchantsInFirestore(
-            user.uid,
-            nextMerchants,
-            importMode === 'replace',
-          ),
+          upsertMerchantsInSupabase(nextMerchants, importMode === 'replace'),
         );
       }
       setActiveView('portfolio');
@@ -1524,7 +1534,12 @@ export default function App() {
         {activeView === 'settings' && (
           <SettingsView
             preferences={preferences}
-            onUpdatePreferences={setPreferences}
+            onUpdatePreferences={(next) => {
+              setPreferences(next);
+              if (isSupabaseConfigured && user) {
+                runCloudSync(saveWorkspacePreferencesInSupabase(next));
+              }
+            }}
             theme={theme}
             onToggleTheme={handleToggleTheme}
             importMode={importMode}

@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Users, UserPlus, Shield, CheckCircle2, Edit2, ToggleLeft, ToggleRight, X } from 'lucide-react';
 import { INITIAL_SYSTEM_USERS, type SystemUser } from '../types/userManagement';
+import {
+  loadSystemUsersFromSupabase,
+  upsertSystemUserInSupabase,
+} from '../utils/supabaseWorkspace';
 
 const USER_STORAGE_KEY = 'emerchant_system_users_v1';
 
@@ -44,17 +48,40 @@ export function UserManagementView({
     } catch {}
   }, [users]);
 
+  useEffect(() => {
+    let active = true;
+    loadSystemUsersFromSupabase()
+      .then((remoteUsers) => {
+        if (!active || !remoteUsers || remoteUsers.length === 0) return;
+        const hasUser1 = remoteUsers.some(
+          (u) => u.username === 'user1' || u.id === 'user1',
+        );
+        setUsers(hasUser1 ? remoteUsers : [INITIAL_SYSTEM_USERS[0], ...remoteUsers]);
+      })
+      .catch(() => {
+        // Keep local users if remote fetch is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleToggleStatus = (id: string) => {
+    let updatedUser: SystemUser | null = null;
     setUsers((prev) =>
       prev.map((u) => {
         if (u.id === id) {
           const nextStatus = u.status === 'Active' ? 'Inactive' : 'Active';
+          updatedUser = { ...u, status: nextStatus };
           onNotify(`User "${u.name}" status changed to ${nextStatus}`);
-          return { ...u, status: nextStatus };
+          return updatedUser;
         }
         return u;
       }),
     );
+    if (updatedUser) {
+      void upsertSystemUserInSupabase(updatedUser);
+    }
   };
 
   const handleOpenEdit = (user: SystemUser) => {
@@ -72,22 +99,21 @@ export function UserManagementView({
     e.preventDefault();
     if (!selectedUser) return;
 
+    const updatedUser: SystemUser = {
+      ...selectedUser,
+      name: formName || selectedUser.name,
+      role: formRole || selectedUser.role,
+      email: formEmail || selectedUser.email,
+      status: formStatus,
+      permissions: formPermissions,
+    };
+
     setUsers((prev) =>
-      prev.map((u) =>
-        u.id === selectedUser.id
-          ? {
-              ...u,
-              name: formName || u.name,
-              role: formRole || u.role,
-              email: formEmail || u.email,
-              status: formStatus,
-              permissions: formPermissions,
-            }
-          : u,
-      ),
+      prev.map((u) => (u.id === selectedUser.id ? updatedUser : u)),
     );
+    void upsertSystemUserInSupabase(updatedUser);
     setIsEditModalOpen(false);
-    onNotify(`Updated profile for ${formName}`);
+    onNotify(`Updated profile for ${updatedUser.name}`);
   };
 
   const handleOpenAdd = () => {
@@ -118,6 +144,7 @@ export function UserManagementView({
     };
 
     setUsers((prev) => [newUser, ...prev]);
+    void upsertSystemUserInSupabase(newUser);
     setIsAddModalOpen(false);
     onNotify(`Created new user "${newUser.name}" (${newUser.username})`);
   };

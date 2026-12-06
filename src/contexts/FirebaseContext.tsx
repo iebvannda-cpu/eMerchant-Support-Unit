@@ -1,9 +1,12 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useState,
   type ReactNode,
 } from 'react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export interface WorkspaceUser {
   uid: string;
@@ -28,8 +31,33 @@ const FirebaseContext = createContext<FirebaseContextValue | undefined>(
 
 const STORAGE_KEY = 'emerchant_local_operator_v1';
 
+function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
+  const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
+  const fullName =
+    typeof meta.full_name === 'string'
+      ? meta.full_name
+      : typeof meta.name === 'string'
+        ? meta.name
+        : null;
+  const avatar =
+    typeof meta.avatar_url === 'string'
+      ? meta.avatar_url
+      : typeof meta.picture === 'string'
+        ? meta.picture
+        : null;
+  return {
+    uid: sbUser.id,
+    displayName: fullName,
+    email: sbUser.email ?? null,
+    photoURL: avatar,
+    emailVerified: Boolean(sbUser.email_confirmed_at),
+    isAnonymous: Boolean(sbUser.is_anonymous),
+  };
+}
+
 export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<WorkspaceUser | null>(() => {
+    if (isSupabaseConfigured) return null;
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -50,39 +78,89 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     }
     return null;
   });
-  const [authReady] = useState(true);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authBusy, setAuthBusy] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setUser(data.session?.user ? mapSupabaseUser(data.session.user) : null);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (active) setAuthReady(true);
+      });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setUser(session?.user ? mapSupabaseUser(session.user) : null);
+      setAuthReady(true);
+    });
+
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   const signIn = async () => {
     setAuthBusy(true);
-    await new Promise((r) => setTimeout(r, 250));
-    const localOperator: WorkspaceUser = {
-      uid: 'user_local_demo',
-      displayName: 'IEB Vannda',
-      email: 'ieb.vannda@gmail.com',
-      photoURL: null,
-      emailVerified: true,
-      isAnonymous: false,
-    };
-    setUser(localOperator);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localOperator));
-    } catch {
-      // Ignore storage quota errors
+      if (supabase) {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: window.location.origin + window.location.pathname,
+          },
+        });
+        if (error) throw error;
+        return;
+      }
+
+      await new Promise((r) => setTimeout(r, 250));
+      const localOperator: WorkspaceUser = {
+        uid: 'user_local_demo',
+        displayName: 'IEB Vannda',
+        email: 'ieb.vannda@gmail.com',
+        photoURL: null,
+        emailVerified: true,
+        isAnonymous: false,
+      };
+      setUser(localOperator);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localOperator));
+      } catch {
+        // Ignore storage quota errors
+      }
+    } finally {
+      setAuthBusy(false);
     }
-    setAuthBusy(false);
   };
 
   const signOut = async () => {
     setAuthBusy(true);
-    await new Promise((r) => setTimeout(r, 200));
-    setUser(null);
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
+      if (supabase) {
+        await supabase.auth.signOut();
+        setUser(null);
+        return;
+      }
+
+      await new Promise((r) => setTimeout(r, 200));
+      setUser(null);
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    } finally {
+      setAuthBusy(false);
     }
-    setAuthBusy(false);
   };
 
   return (
