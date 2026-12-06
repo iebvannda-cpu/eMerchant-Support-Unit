@@ -24,9 +24,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'E-commerce coffee ordering portal; awaiting commercial registry stamp.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-4188444',
+        merchant_mid: '4188444',
         merchant_name: 'MiMo cafe by S.KHUT',
+        merchant_entity: 'Sole Proprietorship',
         merchant_id: 3,
+        jira_ticket: '3',
         merchant_bussiness_type: 'Food & Drink',
         cif: 4188444,
         registration_type: 'individual',
@@ -35,6 +37,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 301,
         outlet_name: 'MiMo Cafe BKK1 Flagship',
+        mcc: '5814',
         outlet_city_province: 'PHNOM PENH',
         outlet_address: 'St. 278, Boeung Keng Kang 1, Chamkar Mon',
         outlet_phone: '+855 12 640 219',
@@ -44,7 +47,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '003918442',
         merchant_currency: 'USD',
+        settlement_period: 'T+1',
         accept_bakong: 1,
+        card_enabled: 1,
+        card_schemes: {
+          Visa: true,
+          MasterCard: true,
+          UPI: false,
+          JCB: false,
+          WeChat: true,
+          Alipay: true,
+        },
       },
       contact_info: {
         phone_number: '+855 12 640 219',
@@ -62,6 +75,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '29/11/26 08:15',
         dormancy_live_date: '29/05/27',
+        inspection_type: 'Online',
+        inspection_date: '2026-11-30',
       },
     },
   },
@@ -73,7 +88,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     cif: '2115457',
     channel: 'Onsite',
     merchantType: 'In-store',
-    stage: 'Field Inspection',
+    stage: 'Inspection',
     riskRating: 'Low',
     kycStatus: 'VERIFIED',
     assignee: 'K. Sokha (FLD-02)',
@@ -81,9 +96,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'Terminal placement check & KHQR standee verification in Toul Kork.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-2115457',
+        merchant_mid: '2115457',
         merchant_name: 'KHLORK CHANDY',
+        merchant_entity: 'Individual',
         merchant_id: 2,
+        jira_ticket: '2',
         merchant_bussiness_type: 'Grocery',
         cif: 2115457,
         registration_type: 'individual',
@@ -92,6 +109,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 201,
         outlet_name: 'Khlork Chandy Toul Kork Store',
+        mcc: '5411',
         outlet_city_province: 'PHNOM PENH',
         outlet_address: 'St. 315, Boeung Kak II, Toul Kork',
         outlet_phone: '+855 17 211 545',
@@ -101,7 +119,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '002115457',
         merchant_currency: 'KHR',
+        settlement_period: 'T+1',
         accept_bakong: 1,
+        card_enabled: 0,
+        card_schemes: {
+          Visa: false,
+          MasterCard: false,
+          UPI: false,
+          JCB: false,
+          WeChat: false,
+          Alipay: false,
+        },
       },
       contact_info: {
         phone_number: '+855 17 211 545',
@@ -119,6 +147,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '28/11/26 16:40',
         dormancy_live_date: '28/05/27',
+        inspection_type: 'Onsite',
+        inspection_date: '2026-12-01',
       },
     },
   },
@@ -138,9 +168,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'Live across 3 outlets with dual-currency USD/KHR settlement.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-4192597',
+        merchant_mid: '4192597',
         merchant_name: 'QR MERCHANT',
+        merchant_entity: 'Corporate / Co., Ltd.',
         merchant_id: 1,
+        jira_ticket: '1',
         merchant_bussiness_type: 'Retail & Wholesale',
         cif: 4192597,
         registration_type: 'company',
@@ -149,6 +181,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 101,
         outlet_name: 'QR Merchant Takhmao Hub',
+        mcc: '5399',
         outlet_city_province: 'KANDAL',
         outlet_address: 'National Rd 2, Takhmao Municipality, Kandal',
         outlet_phone: '+855 12 419 259',
@@ -158,7 +191,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '004192597',
         merchant_currency: 'USD',
+        settlement_period: 'T+0',
         accept_bakong: 1,
+        card_enabled: 1,
+        card_schemes: {
+          Visa: true,
+          MasterCard: true,
+          UPI: true,
+          JCB: false,
+          WeChat: true,
+          Alipay: true,
+        },
       },
       contact_info: {
         phone_number: '+855 12 419 259',
@@ -176,6 +219,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '25/11/26 11:05',
         dormancy_live_date: '25/05/27',
+        inspection_type: 'VIP',
+        inspection_date: '2026-11-26',
       },
     },
   },
@@ -195,9 +240,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'MPGS + PayWay API production credentials active across 5 hubs.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-5102948',
+        merchant_mid: '5102948',
         merchant_name: 'ABA PayWay Direct Hub',
+        merchant_entity: 'Corporate / Co., Ltd.',
         merchant_id: 4,
+        jira_ticket: '4',
         merchant_bussiness_type: 'Digital Payments & API',
         cif: 5102948,
         registration_type: 'company',
@@ -206,6 +253,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 401,
         outlet_name: 'PayWay Direct Siem Reap Node',
+        mcc: '5734',
         outlet_city_province: 'SIEM REAP',
         outlet_address: 'Sivutha Blvd, Svay Dangkum, Siem Reap',
         outlet_phone: '+855 23 225 333',
@@ -215,7 +263,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '005102948',
         merchant_currency: 'USD',
+        settlement_period: 'T+1',
         accept_bakong: 1,
+        card_enabled: 1,
+        card_schemes: {
+          Visa: true,
+          MasterCard: true,
+          UPI: true,
+          JCB: true,
+          WeChat: true,
+          Alipay: true,
+        },
       },
       contact_info: {
         phone_number: '+855 23 225 333',
@@ -233,6 +291,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '22/11/26 14:20',
         dormancy_live_date: '22/05/27',
+        inspection_type: 'Skip Inspection',
+        inspection_date: '2026-11-23',
       },
     },
   },
@@ -252,9 +312,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'High cross-border card ticket average flagged for enhanced due diligence.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-4188445',
+        merchant_mid: '4188445',
         merchant_name: 'MiMo Bakery Annex',
+        merchant_entity: 'Corporate / Co., Ltd.',
         merchant_id: 305,
+        jira_ticket: '305',
         merchant_bussiness_type: 'Food & Drink',
         cif: 4188444,
         registration_type: 'company',
@@ -263,6 +325,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 305,
         outlet_name: 'MiMo Bakery Pub Street',
+        mcc: '5462',
         outlet_city_province: 'SIEM REAP',
         outlet_address: 'Street 08, Mondul 1, Svay Dangkum',
         outlet_phone: '+855 12 640 888',
@@ -272,7 +335,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '003918449',
         merchant_currency: 'USD',
+        settlement_period: 'T+2',
         accept_bakong: 1,
+        card_enabled: 1,
+        card_schemes: {
+          Visa: true,
+          MasterCard: true,
+          UPI: true,
+          JCB: true,
+          WeChat: false,
+          Alipay: false,
+        },
       },
       contact_info: {
         phone_number: '+855 12 640 888',
@@ -290,6 +363,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '29/11/26 09:05',
         dormancy_live_date: '',
+        inspection_type: 'Onsite',
+        inspection_date: '2026-12-03',
       },
     },
   },
@@ -309,9 +384,11 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
     notes: 'Draft merchant profile awaiting settlement bank account confirmation.',
     inspectionRecord: {
       merchant_profile: {
-        merchant_mid: 'MID-2115458',
+        merchant_mid: '2115458',
         merchant_name: 'Chandy Express Stall',
+        merchant_entity: 'Individual',
         merchant_id: 206,
+        jira_ticket: '206',
         merchant_bussiness_type: 'Grocery',
         cif: 2115457,
         registration_type: 'individual',
@@ -320,6 +397,7 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       outlet_details: {
         outlet_id: 206,
         outlet_name: 'Chandy Express Ta Khmau',
+        mcc: '5411',
         outlet_city_province: 'KANDAL',
         outlet_address: 'Prek Ho, Takhmao, Kandal',
         outlet_phone: '+855 17 211 990',
@@ -329,7 +407,17 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       banking_and_financial: {
         aba_account: '002115990',
         merchant_currency: 'KHR',
+        settlement_period: 'T+1',
         accept_bakong: 0,
+        card_enabled: 0,
+        card_schemes: {
+          Visa: false,
+          MasterCard: false,
+          UPI: false,
+          JCB: false,
+          WeChat: false,
+          Alipay: false,
+        },
       },
       contact_info: {
         phone_number: '+855 17 211 990',
@@ -347,6 +435,8 @@ export const SEED_ONBOARDING_PIPELINE: OnboardingPipelineItem[] = [
       timestamps: {
         crdate: '29/11/26 09:42',
         dormancy_live_date: '',
+        inspection_type: 'Online',
+        inspection_date: '',
       },
     },
   },

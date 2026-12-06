@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
   Edit3,
   Eye,
+  Mail,
+  PhoneCall,
   RotateCcw,
   Search,
+  Send,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { HoverSlideButton } from './HoverSlideButton';
+import { TypeableSelect } from './TypeableSelect';
 import {
   SUPPORT_COMMUNICATION_TYPES,
   SUPPORT_PRIORITY_LEVELS,
@@ -63,11 +70,27 @@ const KEY_PRIORITY_BADGE: Record<SupportKeyPriority, string> = {
   Low: 'bg-sky-500/20 text-sky-700 dark:text-sky-300',
 };
 
+const PRIORITY_SLA_HINT: Record<SupportKeyPriority, string> = {
+  Critical: '2h SLA',
+  High: '24h SLA',
+  Medium: '1 Working Day',
+  Low: '1 Working Day',
+};
+
+const PRIORITY_ACTIVE_RING: Record<SupportKeyPriority, string> = {
+  Critical:
+    'bg-red-500/15 border-red-500/50 text-red-700 dark:text-red-300 shadow-xs',
+  High: 'bg-orange-500/15 border-orange-500/50 text-orange-700 dark:text-orange-300 shadow-xs',
+  Medium:
+    'bg-amber-500/15 border-amber-500/50 text-amber-800 dark:text-amber-300 shadow-xs',
+  Low: 'bg-sky-500/15 border-sky-500/50 text-sky-700 dark:text-sky-300 shadow-xs',
+};
+
 const SLA_STATUS_BADGE: Record<SupportSlaStatus, string> = {
   Normal:
     'bg-emerald-500/15 text-emerald-700 dark:text-[#4ade80]',
   Warning:
-    'bg-amber-500/20 text-amber-800 animate-pulse motion-reduce:animate-none dark:text-[#fbbf24]',
+    'bg-amber-500/20 text-amber-800 dark:text-[#fbbf24]',
   Overdue:
     'bg-red-500/20 text-red-700 dark:text-[#fca5a5]',
   Cleared:
@@ -438,521 +461,725 @@ export function SupportCenterView({
         </div>
       </section>
 
-      {/* Summary KPI Strip */}
+      {/* Summary KPI Strip — Interactive Queue Filters */}
       <section
-            aria-label="24/7 Ticket Key Input Metrics"
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
+        aria-label="24/7 Ticket Key Input Metrics"
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
+      >
+        {(
+          [
+            {
+              key: 'total',
+              label: 'Total Tickets',
+              value: keyKpis.total,
+              sub: 'All logged cases',
+              valueClass: 'text-[var(--text-primary)]',
+              active:
+                filters.status === 'ALL' &&
+                filters.slaStatus === 'ALL' &&
+                !filters.overSlaOnly,
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: 'ALL',
+                  slaStatus: 'ALL',
+                  overSlaOnly: false,
+                })),
+            },
+            {
+              key: 'open',
+              label: 'Open',
+              value: keyKpis.open,
+              sub:
+                keyKpis.total > 0
+                  ? `${Math.round((keyKpis.open / keyKpis.total) * 100)}% of queue`
+                  : '0% of queue',
+              valueClass: 'text-[var(--accent-cyan-ink)]',
+              active: filters.status === 'Open',
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: prev.status === 'Open' ? 'ALL' : 'Open',
+                  slaStatus: 'ALL',
+                  overSlaOnly: false,
+                })),
+            },
+            {
+              key: 'processing',
+              label: 'Processing',
+              value: keyKpis.processing,
+              sub: 'Active triage',
+              valueClass: 'text-amber-600 dark:text-amber-300',
+              active: filters.status === 'Processing',
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: prev.status === 'Processing' ? 'ALL' : 'Processing',
+                  slaStatus: 'ALL',
+                  overSlaOnly: false,
+                })),
+            },
+            {
+              key: 'escalated',
+              label: 'Escalated',
+              value: keyKpis.escalated,
+              sub: 'L2 / Dev handoff',
+              valueClass: 'text-[var(--accent-pink-ink)]',
+              active: filters.status === 'Escalated',
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: prev.status === 'Escalated' ? 'ALL' : 'Escalated',
+                  slaStatus: 'ALL',
+                  overSlaOnly: false,
+                })),
+            },
+            {
+              key: 'completed',
+              label: 'Resolved / Closed',
+              value: keyKpis.completedCount,
+              sub:
+                keyKpis.total > 0
+                  ? `${Math.round((keyKpis.completedCount / keyKpis.total) * 100)}% cleared`
+                  : '0% cleared',
+              valueClass: 'text-[var(--accent-lime-ink)]',
+              active: filters.status === 'Resolved',
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: prev.status === 'Resolved' ? 'ALL' : 'Resolved',
+                  slaStatus: 'ALL',
+                  overSlaOnly: false,
+                })),
+            },
+            {
+              key: 'overSla',
+              label: 'Over SLA',
+              value: keyKpis.overSla,
+              sub: keyKpis.overSla > 0 ? 'Requires action' : 'All within SLA',
+              valueClass: 'text-[var(--status-red-ink)]',
+              active: filters.slaStatus === 'SLA_BREACHED',
+              onClick: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  status: 'ALL',
+                  slaStatus:
+                    prev.slaStatus === 'SLA_BREACHED' ? 'ALL' : 'SLA_BREACHED',
+                  overSlaOnly: false,
+                })),
+            },
+          ] as const
+        ).map((card) => (
+          <button
+            key={card.key}
+            type="button"
+            data-active={card.active ? 'true' : undefined}
+            aria-pressed={card.active}
+            onClick={card.onClick}
+            className="glass-card-interactive p-4 text-left flex flex-col justify-between"
           >
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Total Tickets
-              </span>
-              <p className="text-2xl font-extrabold text-[var(--text-primary)] tabular-nums mt-1">
-                {keyKpis.total}
-              </p>
-            </div>
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Open
-              </span>
-              <p className="text-2xl font-extrabold text-[var(--accent-cyan-ink)] tabular-nums mt-1">
-                {keyKpis.open}
-              </p>
-            </div>
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Processing
-              </span>
-              <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-300 tabular-nums mt-1">
-                {keyKpis.processing}
-              </p>
-            </div>
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Escalated
-              </span>
-              <p className="text-2xl font-extrabold text-[var(--accent-pink-ink)] tabular-nums mt-1">
-                {keyKpis.escalated}
-              </p>
-            </div>
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Resolved / Closed
-              </span>
-              <p className="text-2xl font-extrabold text-[var(--accent-lime-ink)] tabular-nums mt-1">
-                {keyKpis.completedCount}
-              </p>
-            </div>
-            <div className="glass-card p-4">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                Over SLA
-              </span>
-              <p className="text-2xl font-extrabold text-[var(--status-red-ink)] tabular-nums mt-1">
-                {keyKpis.overSla}
-              </p>
-            </div>
-          </section>
-
-          {/* Priority Levels Strip */}
-          <section
-            aria-label="Priority Levels"
-            className="glass-card px-5 py-3 flex flex-wrap items-center justify-between gap-2.5"
-          >
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Priority Levels
+            <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+              {card.label}
             </span>
-            <div className="flex flex-wrap items-center gap-2">
-              {SUPPORT_PRIORITY_LEVELS.map((level) => (
-                <span
-                  key={level}
-                  className={`glass-badge font-bold ${KEY_PRIORITY_BADGE[level]}`}
-                >
-                  <span className="glass-dot" aria-hidden="true" />
-                  {level}
+            <p
+              className={`text-2xl font-extrabold tabular-nums mt-1 ${card.valueClass}`}
+            >
+              {card.value}
+            </p>
+            <span className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums truncate">
+              {card.sub}
+            </span>
+          </button>
+        ))}
+      </section>
+
+      {/* Interactive Priority & SLA Filter Strip */}
+      <section
+        aria-label="Priority Levels"
+        className="glass-card px-5 py-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-2 text-xs">
+          <Clock className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)] shrink-0" />
+          <span className="font-semibold text-[var(--text-primary)]">
+            Priority SLA Targets
+          </span>
+          <span className="text-[var(--text-muted)] hidden sm:inline">
+            · Click a tier to filter logs
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {SUPPORT_PRIORITY_LEVELS.map((level) => {
+            const count = keyTickets.filter((t) => t.priority === level).length;
+            const isSelected = filters.priority === level;
+            return (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    priority: prev.priority === level ? 'ALL' : level,
+                  }))
+                }
+                className={`px-3 py-1.5 rounded-full border text-xs font-semibold transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  isSelected
+                    ? PRIORITY_ACTIVE_RING[level]
+                    : 'border-[var(--border-default)] bg-[var(--bg-subtle)]/60 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <span>{level}</span>
+                <span className="opacity-65 font-normal text-[11px]">
+                  {PRIORITY_SLA_HINT[level]}
                 </span>
-              ))}
-            </div>
-          </section>
-
-          {/* Ticket Key Input Form */}
-          <section
-            ref={formRef}
-            aria-label="24/7 Key Input Support Form"
-            className="glass-card overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-[var(--border-default)] flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  {editingTicketId
-                    ? `Editing Ticket ${editingTicketId}`
-                    : 'Log Support Ticket'}
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-muted)] mt-1">
-                  <span className="font-mono font-bold text-[var(--accent-lime-ink)] tabular-nums">
-                    {activeTicketId}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{staffName}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono text-[var(--accent-cyan-ink)] tabular-nums">
-                    {activeCreatedTimestamp}
-                  </span>
-                </div>
-              </div>
-              {editingTicketId && (
-                <button
-                  type="button"
-                  onClick={() => resetFormToNew(false)}
-                  className="glass-capsule-btn px-3.5 py-1.5 text-xs font-semibold text-[var(--text-secondary)]"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>Cancel Edit</span>
-                </button>
-              )}
-            </div>
-
-            <form onSubmit={handleFormSubmit} className="p-5 space-y-5">
-              {/* 1. Interaction & Priority Metadata */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-                <div>
-                  <label
-                    htmlFor="sk-comm-type"
-                    className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                  >
-                    Communication Type
-                  </label>
-                  <select
-                    id="sk-comm-type"
-                    value={draft.communicationType}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        communicationType: e.target
-                          .value as SupportKeyCommunicationType,
-                      }))
-                    }
-                    className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                  >
-                    {SUPPORT_COMMUNICATION_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="sk-priority"
-                    className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                  >
-                    Priority Level
-                  </label>
-                  <select
-                    id="sk-priority"
-                    value={draft.priority}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        priority: e.target.value as SupportKeyPriority,
-                      }))
-                    }
-                    className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                  >
-                    {SUPPORT_PRIORITY_LEVELS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* 2. Categorization */}
-              <div className="pt-4 border-t border-[var(--border-default)] space-y-3">
-                <span className="block text-xs font-bold text-[var(--text-primary)]">
-                  Issue Categorization
+                <span className="font-mono text-[11px] tabular-nums opacity-85">
+                  ({count})
                 </span>
+              </button>
+            );
+          })}
+          {filters.priority !== 'ALL' && (
+            <button
+              type="button"
+              onClick={() =>
+                setFilters((prev) => ({ ...prev, priority: 'ALL' }))
+              }
+              className="text-xs font-semibold text-[var(--accent-lime-ink)] hover:underline px-1.5 whitespace-nowrap shrink-0"
+            >
+              Show All
+            </button>
+          )}
+        </div>
+      </section>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  <div>
-                    <label
-                      htmlFor="sk-task-category"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Task Category
-                    </label>
-                    <select
-                      id="sk-task-category"
-                      value={draft.taskCategory}
-                      onChange={(e) =>
-                        handleTaskCategoryChange(
-                          e.target.value as SupportKeyTaskCategory,
-                        )
-                      }
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    >
-                      {SUPPORT_TASK_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+      {/* Ticket Key Input Form */}
+      <section
+        ref={formRef}
+        aria-label="24/7 Key Input Support Form"
+        className="glass-card overflow-hidden"
+      >
+        {(() => {
+          const requiredChecks = [
+            Boolean(draft.merchantId.trim()),
+            Boolean(draft.merchantName.trim()),
+            Boolean(draft.description.trim()),
+          ];
+          const completedRequired = requiredChecks.filter(Boolean).length;
+          const readinessPct = Math.round(
+            (completedRequired / requiredChecks.length) * 100,
+          );
+
+          const channelIcon = (ch: SupportKeyCommunicationType) => {
+            if (ch === 'Phone call') return <PhoneCall className="w-3.5 h-3.5 shrink-0" />;
+            if (ch === 'Telegram') return <Send className="w-3.5 h-3.5 shrink-0" />;
+            if (ch === 'Email') return <Mail className="w-3.5 h-3.5 shrink-0" />;
+            return <Users className="w-3.5 h-3.5 shrink-0" />;
+          };
+
+          return (
+            <>
+              <div className="px-5 py-4 border-b border-[var(--border-default)] flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {editingTicketId
+                        ? `Editing Ticket ${editingTicketId}`
+                        : 'Log Support Ticket'}
+                    </h3>
+                    <span className="text-xs text-[var(--text-muted)]" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="font-mono text-xs font-bold text-[var(--accent-lime-ink)] tabular-nums">
+                      {activeTicketId}
+                    </span>
                   </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-sub-category"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Sub-Category
-                    </label>
-                    <select
-                      id="sk-sub-category"
-                      value={draft.subCategory}
-                      onChange={(e) => handleSubCategoryChange(e.target.value)}
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    >
-                      {availableSubCategories.map((sub) => (
-                        <option key={sub} value={sub}>
-                          {sub}
-                        </option>
-                      ))}
-                    </select>
-                    {formErrors.subCategory && (
-                      <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
-                        {formErrors.subCategory}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-item-issue"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Item / Issue
-                    </label>
-                    <select
-                      id="sk-item-issue"
-                      value={draft.itemIssue}
-                      onChange={(e) => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          itemIssue: e.target.value,
-                        }));
-                        setFormErrors((prev) => ({
-                          ...prev,
-                          itemIssue: undefined,
-                        }));
-                      }}
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    >
-                      {availableItems.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                    {formErrors.itemIssue && (
-                      <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
-                        {formErrors.itemIssue}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. Merchant Metadata Inputs */}
-              <div className="pt-4 border-t border-[var(--border-default)] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[var(--text-primary)]">
-                    Merchant Metadata
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="sk-merchant-quickfill"
-                      className="text-[11px] text-[var(--text-muted)]"
-                    >
-                      Quick-Fill:
-                    </label>
-                    <select
-                      id="sk-merchant-quickfill"
-                      defaultValue=""
-                      onChange={(e) => {
-                        handleQuickFillMerchant(e.target.value);
-                        e.target.value = '';
-                      }}
-                      className="glass-input-pill px-3.5 py-1.5 text-[11px] text-[var(--text-secondary)]"
-                    >
-                      <option value="">Select from Merchant Directory...</option>
-                      {merchants.slice(0, 40).map((m) => (
-                        <option key={m.id} value={String(m.id)}>
-                          {m.merchant_name_en} (CIF {m.cif})
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
+                    <span>{staffName}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-[var(--accent-cyan-ink)] tabular-nums">
+                      {activeCreatedTimestamp}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-[var(--text-secondary)]">
+                      Target {PRIORITY_SLA_HINT[draft.priority]}
+                    </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-                  <div>
-                    <label
-                      htmlFor="sk-mid"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Merchant ID (MID) *
-                    </label>
-                    <input
-                      ref={midInputRef}
-                      id="sk-mid"
-                      type="text"
-                      placeholder="e.g. MID-10004921"
-                      value={draft.merchantId}
-                      onChange={(e) => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          merchantId: e.target.value,
-                        }));
-                        setFormErrors((prev) => ({
-                          ...prev,
-                          merchantId: undefined,
-                        }));
-                      }}
-                      className={`w-full px-3.5 py-2 glass-input-pill text-xs ${
-                        formErrors.merchantId ? '!border-[#e83e91]' : ''
-                      }`}
-                    />
-                    {formErrors.merchantId && (
-                      <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
-                        {formErrors.merchantId}
-                      </p>
-                    )}
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2.5">
+                    <div className="text-right">
+                      <span className="block text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                        {completedRequired === requiredChecks.length ? (
+                          <span className="inline-flex items-center gap-1 text-[var(--accent-lime-ink)]">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Ready to submit
+                          </span>
+                        ) : (
+                          `${completedRequired} of ${requiredChecks.length} required fields`
+                        )}
+                      </span>
+                      <div className="w-28 h-1.5 rounded-full bg-[var(--bg-control)] overflow-hidden mt-1">
+                        <div
+                          className="h-full rounded-full transition-all duration-200 bg-gradient-to-r from-[#29c7f5] to-[#9be92b]"
+                          style={{ width: `${readinessPct}%` }}
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="sk-merchant-name"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Merchant Name *
-                    </label>
-                    <input
-                      id="sk-merchant-name"
-                      type="text"
-                      placeholder="Registered merchant name"
-                      value={draft.merchantName}
-                      onChange={(e) => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          merchantName: e.target.value,
-                        }));
-                        setFormErrors((prev) => ({
-                          ...prev,
-                          merchantName: undefined,
-                        }));
-                      }}
-                      className={`w-full px-3.5 py-2 glass-input-pill text-xs ${
-                        formErrors.merchantName ? '!border-[#e83e91]' : ''
-                      }`}
-                    />
-                    {formErrors.merchantName && (
-                      <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
-                        {formErrors.merchantName}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-tid"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Terminal ID (TID)
-                    </label>
-                    <input
-                      id="sk-tid"
-                      type="text"
-                      placeholder="e.g. TID-POS-9024"
-                      value={draft.terminalId}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          terminalId: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-account-no"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Account Number
-                    </label>
-                    <input
-                      id="sk-account-no"
-                      type="text"
-                      placeholder="e.g. 001294821"
-                      value={draft.accountNumber}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          accountNumber: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="sk-contact-no"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Contact Number
-                    </label>
-                    <input
-                      id="sk-contact-no"
-                      type="text"
-                      placeholder="e.g. +855 12 889 412"
-                      value={draft.contactNumber}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          contactNumber: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 5. Case Details & Actions */}
-              <div className="pt-4 border-t border-[var(--border-default)] grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                <div className="lg:col-span-8">
-                  <label
-                    htmlFor="sk-description"
-                    className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                  >
-                    Issue Description / Escalation Notes *
-                  </label>
-                  <textarea
-                    id="sk-description"
-                    rows={3}
-                    placeholder="Document merchant report, root cause checks, escalation routing, and next steps..."
-                    value={draft.description}
-                    onChange={(e) => {
-                      setDraft((prev) => ({
-                        ...prev,
-                        description: e.target.value,
-                      }));
-                      setFormErrors((prev) => ({
-                        ...prev,
-                        description: undefined,
-                      }));
-                    }}
-                    className={`w-full px-4 py-2.5 glass-textarea text-xs ${
-                      formErrors.description ? '!border-[#e83e91]' : ''
-                    }`}
-                  />
-                  {formErrors.description && (
-                    <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
-                      {formErrors.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="lg:col-span-4 space-y-3">
-                  <div>
-                    <label
-                      htmlFor="sk-status"
-                      className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
-                    >
-                      Ticket Status
-                    </label>
-                    <select
-                      id="sk-status"
-                      value={draft.status}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          status: e.target.value as SupportKeyStatus,
-                        }))
-                      }
-                      className="w-full px-3.5 py-2 glass-input-pill text-xs"
-                    >
-                      {SUPPORT_STATUS_OPTIONS.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-1">
+                  {editingTicketId && (
                     <button
                       type="button"
                       onClick={() => resetFormToNew(false)}
-                      className="glass-capsule-btn px-4 py-2 text-[var(--text-secondary)] text-xs font-semibold"
+                      className="glass-capsule-btn h-[36px] px-3.5 text-xs font-semibold text-[var(--text-secondary)] whitespace-nowrap shrink-0"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{editingTicketId ? 'Discard' : 'Clear'}</span>
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel Edit</span>
                     </button>
-
-                    <HoverSlideButton
-                      type="submit"
-                      textOne={editingTicketId ? 'Save Changes' : 'Submit Ticket'}
-                      textTwo={editingTicketId ? 'Update!' : 'Log Case!'}
-                    />
-                  </div>
+                  )}
                 </div>
               </div>
-            </form>
-          </section>
+
+              <form onSubmit={handleFormSubmit} className="p-5 space-y-5">
+                {/* 01. Channel & Priority Quick Selectors */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--text-primary)]">
+                        01. Communication Channel
+                      </span>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        Inbound source
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Communication Type"
+                      className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                    >
+                      {SUPPORT_COMMUNICATION_TYPES.map((channel) => {
+                        const active = draft.communicationType === channel;
+                        return (
+                          <button
+                            key={channel}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                communicationType: channel,
+                              }))
+                            }
+                            className={`h-[38px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
+                              active
+                                ? 'border-[#9be92b]/65 bg-[#9be92b]/15 text-[var(--text-primary)] shadow-xs'
+                                : 'border-[var(--border-default)] bg-[var(--bg-input)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <span
+                              className={
+                                active
+                                  ? 'text-[var(--accent-lime-ink)]'
+                                  : 'text-[var(--text-muted)]'
+                              }
+                            >
+                              {channelIcon(channel)}
+                            </span>
+                            <span className="truncate">{channel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--text-primary)]">
+                        Priority Level
+                      </span>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        Auto-calculates SLA deadline
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Priority Level"
+                      className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                    >
+                      {SUPPORT_PRIORITY_LEVELS.map((level) => {
+                        const active = draft.priority === level;
+                        return (
+                          <button
+                            key={level}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                priority: level,
+                              }))
+                            }
+                            className={`h-[38px] px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all whitespace-nowrap ${
+                              active
+                                ? PRIORITY_ACTIVE_RING[level]
+                                : 'border-[var(--border-default)] bg-[var(--bg-input)]/70 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <span>{level}</span>
+                            <span className="text-[10px] font-mono opacity-80">
+                              {level === 'Critical'
+                                ? '2h'
+                                : level === 'High'
+                                  ? '24h'
+                                  : '1WD'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 02. Issue Categorization */}
+                <div className="pt-4 border-t border-[var(--border-default)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--text-primary)]">
+                      02. Issue Categorization
+                    </span>
+                    <span className="text-[11px] text-[var(--text-muted)] truncate max-w-full sm:max-w-[65%]">
+                      {draft.taskCategory}
+                      {draft.subCategory ? ` / ${draft.subCategory}` : ''}
+                      {draft.itemIssue ? ` / ${draft.itemIssue}` : ''}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div>
+                      <label
+                        htmlFor="sk-task-category"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Task Category
+                      </label>
+                      <TypeableSelect
+                        id="sk-task-category"
+                        value={draft.taskCategory}
+                        onChange={(val) =>
+                          handleTaskCategoryChange(val as SupportKeyTaskCategory)
+                        }
+                        options={[...SUPPORT_TASK_CATEGORIES]}
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-sub-category"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Sub-Category
+                      </label>
+                      <TypeableSelect
+                        id="sk-sub-category"
+                        value={draft.subCategory}
+                        onChange={handleSubCategoryChange}
+                        options={availableSubCategories}
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs"
+                      />
+                      {formErrors.subCategory && (
+                        <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
+                          {formErrors.subCategory}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-item-issue"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Item / Issue
+                      </label>
+                      <TypeableSelect
+                        id="sk-item-issue"
+                        value={draft.itemIssue}
+                        onChange={(val) => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            itemIssue: val,
+                          }));
+                          setFormErrors((prev) => ({
+                            ...prev,
+                            itemIssue: undefined,
+                          }));
+                        }}
+                        options={availableItems}
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs"
+                      />
+                      {formErrors.itemIssue && (
+                        <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
+                          {formErrors.itemIssue}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 03. Merchant Metadata Inputs */}
+                <div className="pt-4 border-t border-[var(--border-default)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[var(--text-primary)]">
+                      03. Merchant Metadata
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="sk-merchant-quickfill"
+                        className="text-[11px] text-[var(--text-muted)]"
+                      >
+                        Quick-Fill:
+                      </label>
+                      <TypeableSelect
+                        id="sk-merchant-quickfill"
+                        ariaLabel="Quick-fill merchant from directory"
+                        value=""
+                        placeholder="Type Merchant or CIF..."
+                        onChange={(val) => {
+                          if (val) handleQuickFillMerchant(val);
+                        }}
+                        options={merchants.slice(0, 60).map((m) => ({
+                          value: String(m.id),
+                          label: `${m.merchant_name_en} (CIF ${m.cif})`,
+                          keywords: `${m.merchant_name_kh} ${m.cif} ${m.phone}`,
+                        }))}
+                        containerClassName="w-64"
+                        className="glass-input-pill w-full px-3.5 py-1.5 text-[11px] text-[var(--text-secondary)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    <div>
+                      <label
+                        htmlFor="sk-mid"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Merchant ID (MID) *
+                      </label>
+                      <input
+                        ref={midInputRef}
+                        id="sk-mid"
+                        type="text"
+                        placeholder="e.g. 10004921"
+                        value={draft.merchantId}
+                        onChange={(e) => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            merchantId: e.target.value,
+                          }));
+                          setFormErrors((prev) => ({
+                            ...prev,
+                            merchantId: undefined,
+                          }));
+                        }}
+                        className={`w-full px-3.5 py-2 glass-input-pill text-xs font-mono tabular-nums ${
+                          formErrors.merchantId ? '!border-[#e83e91]' : ''
+                        }`}
+                      />
+                      {formErrors.merchantId && (
+                        <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
+                          {formErrors.merchantId}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-merchant-name"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Merchant Name *
+                      </label>
+                      <input
+                        id="sk-merchant-name"
+                        type="text"
+                        placeholder="Registered merchant name"
+                        value={draft.merchantName}
+                        onChange={(e) => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            merchantName: e.target.value,
+                          }));
+                          setFormErrors((prev) => ({
+                            ...prev,
+                            merchantName: undefined,
+                          }));
+                        }}
+                        className={`w-full px-3.5 py-2 glass-input-pill text-xs ${
+                          formErrors.merchantName ? '!border-[#e83e91]' : ''
+                        }`}
+                      />
+                      {formErrors.merchantName && (
+                        <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
+                          {formErrors.merchantName}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-tid"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Terminal ID (TID)
+                      </label>
+                      <input
+                        id="sk-tid"
+                        type="text"
+                        placeholder="e.g. TID-POS-9024"
+                        value={draft.terminalId}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            terminalId: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs font-mono tabular-nums"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-account-no"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Account Number
+                      </label>
+                      <input
+                        id="sk-account-no"
+                        type="text"
+                        placeholder="e.g. 001294821"
+                        value={draft.accountNumber}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            accountNumber: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs font-mono tabular-nums"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="sk-contact-no"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Contact Number
+                      </label>
+                      <input
+                        id="sk-contact-no"
+                        type="text"
+                        placeholder="e.g. +855 12 889 412"
+                        value={draft.contactNumber}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            contactNumber: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 04. Case Details & Actions */}
+                <div className="pt-4 border-t border-[var(--border-default)] grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                  <div className="lg:col-span-8">
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="sk-description"
+                        className="block text-xs font-semibold text-[var(--text-muted)]"
+                      >
+                        04. Issue Description / Escalation Notes *
+                      </label>
+                      <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
+                        {draft.description.trim().length} chars
+                      </span>
+                    </div>
+                    <textarea
+                      id="sk-description"
+                      rows={3}
+                      placeholder="Document merchant report, root cause checks, escalation routing, and next steps..."
+                      value={draft.description}
+                      onChange={(e) => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          description: e.target.value,
+                        }));
+                        setFormErrors((prev) => ({
+                          ...prev,
+                          description: undefined,
+                        }));
+                      }}
+                      className={`w-full px-4 py-2.5 glass-textarea text-xs ${
+                        formErrors.description ? '!border-[#e83e91]' : ''
+                      }`}
+                    />
+                    {formErrors.description && (
+                      <p className="text-[11px] text-[var(--status-red-ink)] mt-1">
+                        {formErrors.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-4 space-y-3">
+                    <div>
+                      <label
+                        htmlFor="sk-status"
+                        className="block text-xs font-semibold text-[var(--text-muted)] mb-1.5"
+                      >
+                        Ticket Status
+                      </label>
+                      <TypeableSelect
+                        id="sk-status"
+                        value={draft.status}
+                        onChange={(val) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            status: val as SupportKeyStatus,
+                          }))
+                        }
+                        options={[...SUPPORT_STATUS_OPTIONS]}
+                        className="w-full px-3.5 py-2 glass-input-pill text-xs"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => resetFormToNew(false)}
+                        className="glass-capsule-btn h-[38px] min-w-[104px] px-4 text-[var(--text-secondary)] text-xs font-semibold whitespace-nowrap shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{editingTicketId ? 'Discard' : 'Clear'}</span>
+                      </button>
+
+                      <HoverSlideButton
+                        type="submit"
+                        textOne={editingTicketId ? 'Save Changes' : 'Submit Ticket'}
+                        textTwo={editingTicketId ? 'Update!' : 'Submit Ticket'}
+                        className="!h-[38px] !min-w-[144px] !px-5"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </>
+          );
+        })()}
+      </section>
 
           {/* Module 2: Ticket Logs & Master Data Table */}
           <section
@@ -990,82 +1217,83 @@ export function SupportCenterView({
                   />
                 </div>
 
-                <select
-                  aria-label="Filter logs by Task Category"
+                <TypeableSelect
+                  ariaLabel="Filter logs by Task Category"
                   value={filters.taskCategory}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setFilters((prev) => ({
                       ...prev,
-                      taskCategory: e.target.value as
-                        | 'ALL'
-                        | SupportKeyTaskCategory,
+                      taskCategory: val as 'ALL' | SupportKeyTaskCategory,
                     }))
                   }
-                  className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-                >
-                  <option value="ALL">All Categories</option>
-                  {SUPPORT_TASK_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'ALL', label: 'All Categories' },
+                    ...SUPPORT_TASK_CATEGORIES.map((cat) => ({
+                      value: cat,
+                      label: cat,
+                    })),
+                  ]}
+                  containerClassName="w-44"
+                  className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                />
 
-                <select
-                  aria-label="Filter logs by Priority"
+                <TypeableSelect
+                  ariaLabel="Filter logs by Priority"
                   value={filters.priority}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setFilters((prev) => ({
                       ...prev,
-                      priority: e.target.value as 'ALL' | SupportKeyPriority,
+                      priority: val as 'ALL' | SupportKeyPriority,
                     }))
                   }
-                  className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-                >
-                  <option value="ALL">All Priorities</option>
-                  {SUPPORT_PRIORITY_LEVELS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'ALL', label: 'All Priorities' },
+                    ...SUPPORT_PRIORITY_LEVELS.map((p) => ({
+                      value: p,
+                      label: p,
+                    })),
+                  ]}
+                  containerClassName="w-36"
+                  className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                />
 
-                <select
-                  aria-label="Filter logs by Status"
+                <TypeableSelect
+                  ariaLabel="Filter logs by Status"
                   value={filters.status}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setFilters((prev) => ({
                       ...prev,
-                      status: e.target.value as 'ALL' | SupportKeyStatus,
+                      status: val as 'ALL' | SupportKeyStatus,
                     }))
                   }
-                  className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-                >
-                  <option value="ALL">All Statuses</option>
-                  {SUPPORT_STATUS_OPTIONS.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: 'ALL', label: 'All Statuses' },
+                    ...SUPPORT_STATUS_OPTIONS.map((st) => ({
+                      value: st,
+                      label: st,
+                    })),
+                  ]}
+                  containerClassName="w-36"
+                  className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                />
 
-                <select
-                  aria-label="Sort ticket logs"
+                <TypeableSelect
+                  ariaLabel="Sort ticket logs"
                   value={filters.sortBy}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setFilters((prev) => ({
                       ...prev,
-                      sortBy: e.target.value as SupportKeySortBy,
+                      sortBy: val as SupportKeySortBy,
                     }))
                   }
-                  className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-                >
-                  <option value="CREATED_DESC">Sort: Newest Created</option>
-                  <option value="SLA_DUE_ASC">Sort: SLA Due Date</option>
-                  <option value="SLA_REMAINING_ASC">
-                    Sort: SLA Urgency
-                  </option>
-                </select>
+                  options={[
+                    { value: 'CREATED_DESC', label: 'Sort: Newest Created' },
+                    { value: 'SLA_DUE_ASC', label: 'Sort: SLA Due Date' },
+                    { value: 'SLA_REMAINING_ASC', label: 'Sort: SLA Urgency' },
+                  ]}
+                  containerClassName="w-48"
+                  className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+                />
 
                 {hasActiveKeyFilters && (
                   <button

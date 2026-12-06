@@ -25,6 +25,7 @@ import {
 } from './components/SettingsView';
 import { SettlementView } from './components/SettlementView';
 import { SidebarNav } from './components/SidebarNav';
+import { SupabaseAuthModal } from './components/SupabaseAuthModal';
 import { SupportCenterView } from './components/SupportCenterView';
 import { TeamKpiTrackerView } from './components/TeamKpiTrackerView';
 import { TopBar } from './components/TopBar';
@@ -214,8 +215,17 @@ export default function App() {
   const [selectedMerchantId, setSelectedMerchantId] = useState<number | null>(
     null,
   );
-  const { user, authReady, authBusy, signIn, signOut } = useFirebaseAuth();
+  const {
+    user,
+    authReady,
+    authBusy,
+    signIn,
+    signInWithEmail,
+    signUpWithEmail,
+    signOut,
+  } = useFirebaseAuth();
   const [cloudError, setCloudError] = useState<Error | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [onboardModalOpen, setOnboardModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -266,7 +276,18 @@ export default function App() {
 
   const runCloudSync = (op: Promise<void>) => {
     op.catch((err) => {
-      setCloudError(err instanceof Error ? err : new Error(String(err)));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        msg.includes('schema cache') ||
+        msg.includes('Could not find the table') ||
+        msg.includes('does not exist')
+      ) {
+        setToastMessage(
+          'Saved locally — run supabase/schema.sql in Supabase SQL Editor to enable cloud tables',
+        );
+        return;
+      }
+      setToastMessage(`Saved locally (cloud sync note: ${msg})`);
     });
   };
 
@@ -474,24 +495,15 @@ export default function App() {
   };
 
   const handleSignIn = async () => {
+    if (isSupabaseConfigured) {
+      setAuthModalOpen(true);
+      return;
+    }
     try {
       await signIn();
-      setToastMessage('Signed in with Google — syncing cloud workspace');
-    } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        setToastMessage('Google sign-in cancelled');
-      } else {
-        setToastMessage(
-          'Unable to complete Google sign-in. Check popup settings.',
-        );
-      }
+      setToastMessage('Signed in to local workspace');
+    } catch {
+      setToastMessage('Unable to complete sign-in right now.');
     }
   };
 
@@ -1581,6 +1593,16 @@ export default function App() {
         existingMerchants={merchants}
         onClose={() => setOnboardModalOpen(false)}
         onCreateMerchant={handleCreateMerchant}
+      />
+
+      {/* Supabase Email Auth Modal */}
+      <SupabaseAuthModal
+        open={authModalOpen}
+        busy={authBusy}
+        onClose={() => setAuthModalOpen(false)}
+        onSignIn={signInWithEmail}
+        onSignUp={signUpWithEmail}
+        onNotify={setToastMessage}
       />
 
       {/* Toast Notification */}

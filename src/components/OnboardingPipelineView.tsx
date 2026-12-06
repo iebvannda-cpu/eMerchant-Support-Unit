@@ -2,15 +2,18 @@ import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Building2,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  Download,
+  CreditCard,
   Edit3,
   Eye,
   Landmark,
   MapPin,
+  Minus,
   Phone,
+  Plus,
   RotateCcw,
   Server,
   ShieldAlert,
@@ -20,7 +23,10 @@ import {
 } from 'lucide-react';
 import { HoverSlideButton } from './HoverSlideButton';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
+import { TypeableSelect } from './TypeableSelect';
 import type {
+  CardPaymentScheme,
+  InspectionType,
   MakerCheckerRequest,
   Merchant,
   OnboardingInspectionRecord,
@@ -35,9 +41,17 @@ import {
 import {
   buildPipelineItemFromInspection,
   CAMBODIA_PROVINCE_OPTIONS,
+  CARD_PAYMENT_SCHEMES,
+  createDefaultCardSchemes,
   createDefaultInspectionRecord,
   createInspectionRecordFromMerchant,
   createInspectionRecordFromPipelineItem,
+  INSPECTION_TYPE_OPTIONS,
+  MCC_MAX_DIGITS,
+  MERCHANT_MID_MAX_DIGITS,
+  normalizeMcc,
+  normalizeMerchantMid,
+  normalizeSettlementPeriod,
   validateOnboardingInspectionRecord,
 } from '../utils/onboardingInspectionLogic';
 
@@ -63,7 +77,7 @@ const STAGE_STYLE: Record<OnboardingStage, string> = {
     'bg-slate-200 text-slate-700 border-slate-300 dark:bg-[#24272d] dark:text-[var(--text-muted)] dark:border-[#343842]',
   'Underwriting Review':
     'bg-sky-500/15 text-[var(--accent-cyan-ink)] border-sky-500/35',
-  'Field Inspection':
+  Inspection:
     'bg-amber-500/15 text-[var(--accent-amber-ink)] border-amber-500/35',
   'Agreement Signed':
     'bg-pink-500/15 text-[var(--accent-pink-ink)] border-pink-500/35',
@@ -96,7 +110,7 @@ export function OnboardingPipelineView({
   const [record, setRecord] = useState<OnboardingInspectionRecord>(() =>
     createDefaultInspectionRecord(501),
   );
-  const [formStage, setFormStage] = useState<OnboardingStage>('Field Inspection');
+  const [formStage, setFormStage] = useState<OnboardingStage>('Inspection');
   const [formRisk, setFormRisk] = useState<RiskRating>('Low');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -138,7 +152,7 @@ export function OnboardingPipelineView({
   const handleResetToNew = (focusMid = false) => {
     setEditingItemId(null);
     setRecord(createDefaultInspectionRecord(nextNumericMerchantId));
-    setFormStage('Field Inspection');
+    setFormStage('Inspection');
     setFormRisk('Low');
     setFormErrors({});
     if (focusMid) {
@@ -196,25 +210,9 @@ export function OnboardingPipelineView({
         existing ? nextNumericMerchantId : Math.max(nextNumericMerchantId, item.merchantId + 1),
       ),
     );
-    setFormStage('Field Inspection');
+    setFormStage('Inspection');
     setFormRisk('Low');
     setFormErrors({});
-  };
-
-  const handleDownloadJson = () => {
-    const payload = JSON.stringify(record, null, 2);
-    const blob = new Blob([payload], {
-      type: 'application/json;charset=utf-8;',
-    });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${record.merchant_profile.merchant_mid || 'onboarding-inspection'}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-    onNotify('Downloaded Onboarding Inspection JSON');
   };
 
   const inputCls = (errKey?: string) =>
@@ -282,31 +280,21 @@ export function OnboardingPipelineView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Quick-fill from Merchant Directory"
-              defaultValue=""
-              onChange={(e) => {
-                handleQuickFillMerchant(e.target.value);
-                e.target.value = '';
+            <TypeableSelect
+              ariaLabel="Quick-fill from Merchant Directory"
+              value=""
+              placeholder="Quick-Fill Merchant or CIF..."
+              onChange={(val) => {
+                if (val) handleQuickFillMerchant(val);
               }}
-              className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-            >
-              <option value="">Quick-Fill from Merchant...</option>
-              {merchants.slice(0, 30).map((m) => (
-                <option key={m.id} value={String(m.id)}>
-                  {m.merchant_name_en} (CIF {m.cif})
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={handleDownloadJson}
-              className="glass-capsule-btn glass-capsule-btn-sky px-3.5 py-1.5 text-xs font-semibold"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export JSON</span>
-            </button>
+              options={merchants.slice(0, 60).map((m) => ({
+                value: String(m.id),
+                label: `${m.merchant_name_en} (CIF ${m.cif})`,
+                keywords: `${m.merchant_name_kh} ${m.cif} ${m.phone}`,
+              }))}
+              containerClassName="w-60"
+              className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+            />
 
             {editingItemId && (
               <button
@@ -345,12 +333,15 @@ export function OnboardingPipelineView({
                   ref={midInputRef}
                   id="ins-merchant-mid"
                   type="text"
-                  placeholder="e.g. MID-4192597"
+                  inputMode="numeric"
+                  maxLength={MERCHANT_MID_MAX_DIGITS}
+                  placeholder="e.g. 4192597 (max 15 digits)"
                   value={record.merchant_profile.merchant_mid}
                   onChange={(e) => {
+                    const sanitizedMid = normalizeMerchantMid(e.target.value);
                     setRecord((prev) => ({
                       ...prev,
-                      merchant_profile: { ...prev.merchant_profile, merchant_mid: e.target.value },
+                      merchant_profile: { ...prev.merchant_profile, merchant_mid: sanitizedMid },
                     }));
                     setFormErrors((prev) => ({ ...prev, 'merchant_profile.merchant_mid': '' }));
                   }}
@@ -385,19 +376,55 @@ export function OnboardingPipelineView({
               </div>
 
               <div>
-                <label htmlFor="ins-merchant-id" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
-                  Merchant ID *
+                <label htmlFor="ins-merchant-entity" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
+                  Merchant Entity
                 </label>
                 <input
-                  id="ins-merchant-id"
-                  type="number"
-                  value={record.merchant_profile.merchant_id}
-                  onChange={(e) => {
+                  id="ins-merchant-entity"
+                  type="text"
+                  placeholder="e.g. Individual, Sole Proprietorship, Co., Ltd."
+                  value={record.merchant_profile.merchant_entity ?? ''}
+                  onChange={(e) =>
                     setRecord((prev) => ({
                       ...prev,
                       merchant_profile: {
                         ...prev.merchant_profile,
-                        merchant_id: Number.parseInt(e.target.value, 10) || 0,
+                        merchant_entity: e.target.value,
+                      },
+                    }))
+                  }
+                  className={inputCls()}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ins-merchant-id" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
+                  Jira ticket *
+                </label>
+                <input
+                  id="ins-merchant-id"
+                  type="text"
+                  placeholder="e.g. 518 or JIRA-518"
+                  value={
+                    record.merchant_profile.jira_ticket ??
+                    (record.merchant_profile.merchant_id > 0
+                      ? String(record.merchant_profile.merchant_id)
+                      : '')
+                  }
+                  onChange={(e) => {
+                    const rawTicket = e.target.value;
+                    const numericMatch = rawTicket.match(/\d+/);
+                    const parsedId = numericMatch
+                      ? Number.parseInt(numericMatch[0], 10)
+                      : rawTicket.trim()
+                        ? Math.max(1, record.merchant_profile.merchant_id || nextNumericMerchantId)
+                        : 0;
+                    setRecord((prev) => ({
+                      ...prev,
+                      merchant_profile: {
+                        ...prev.merchant_profile,
+                        jira_ticket: rawTicket,
+                        merchant_id: parsedId,
                       },
                     }));
                     setFormErrors((prev) => ({ ...prev, 'merchant_profile.merchant_id': '' }));
@@ -457,23 +484,21 @@ export function OnboardingPipelineView({
                 <label htmlFor="ins-reg-type" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
                   Registration Type
                 </label>
-                <select
+                <TypeableSelect
                   id="ins-reg-type"
                   value={record.merchant_profile.registration_type ?? 'individual'}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setRecord((prev) => ({
                       ...prev,
                       merchant_profile: {
                         ...prev.merchant_profile,
-                        registration_type: e.target.value,
+                        registration_type: val,
                       },
                     }))
                   }
+                  options={['individual', 'company']}
                   className={inputCls()}
-                >
-                  <option value="individual">individual</option>
-                  <option value="company">company</option>
-                </select>
+                />
               </div>
 
               <div>
@@ -527,7 +552,7 @@ export function OnboardingPipelineView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label htmlFor="ins-outlet-id" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
-                  Outlet ID *
+                  Terminal ID *
                 </label>
                 <input
                   id="ins-outlet-id"
@@ -574,37 +599,60 @@ export function OnboardingPipelineView({
               </div>
 
               <div>
+                <label htmlFor="ins-outlet-mcc" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
+                  MCC
+                </label>
+                <input
+                  id="ins-outlet-mcc"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={MCC_MAX_DIGITS}
+                  placeholder="e.g. 5814 (4 digits)"
+                  value={record.outlet_details.mcc ?? ''}
+                  onChange={(e) => {
+                    const sanitizedMcc = normalizeMcc(e.target.value);
+                    setRecord((prev) => ({
+                      ...prev,
+                      outlet_details: { ...prev.outlet_details, mcc: sanitizedMcc },
+                    }));
+                    setFormErrors((prev) => ({ ...prev, 'outlet_details.mcc': '' }));
+                  }}
+                  className={inputCls('outlet_details.mcc')}
+                />
+                {formErrors['outlet_details.mcc'] && (
+                  <p className="text-[10px] text-[var(--status-red-ink)] mt-1">{formErrors['outlet_details.mcc']}</p>
+                )}
+              </div>
+
+              <div>
                 <label htmlFor="ins-city-province" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
                   City / Province
                 </label>
-                <select
+                <TypeableSelect
                   id="ins-city-province"
                   value={record.outlet_details.outlet_city_province ?? 'PHNOM PENH'}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     setRecord((prev) => ({
                       ...prev,
                       outlet_details: {
                         ...prev.outlet_details,
-                        outlet_city_province: e.target.value,
+                        outlet_city_province: val,
                       },
                     }))
                   }
-                  className={inputCls()}
-                >
-                  {CAMBODIA_PROVINCE_OPTIONS.map((prov) => (
-                    <option key={prov} value={prov}>
-                      {prov}
-                    </option>
-                  ))}
-                  {record.outlet_details.outlet_city_province &&
+                  options={[
+                    ...CAMBODIA_PROVINCE_OPTIONS,
+                    ...(record.outlet_details.outlet_city_province &&
                     !CAMBODIA_PROVINCE_OPTIONS.includes(
-                      record.outlet_details.outlet_city_province as (typeof CAMBODIA_PROVINCE_OPTIONS)[number],
-                    ) && (
-                      <option value={record.outlet_details.outlet_city_province}>
-                        {record.outlet_details.outlet_city_province}
-                      </option>
-                    )}
-                </select>
+                      record.outlet_details
+                        .outlet_city_province as (typeof CAMBODIA_PROVINCE_OPTIONS)[number],
+                    )
+                      ? [record.outlet_details.outlet_city_province]
+                      : []),
+                  ]}
+                  allowCustom
+                  className={inputCls()}
+                />
               </div>
 
               <div>
@@ -626,7 +674,7 @@ export function OnboardingPipelineView({
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label htmlFor="ins-outlet-address" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
                   Outlet Address
                 </label>
@@ -691,113 +739,340 @@ export function OnboardingPipelineView({
             </div>
           </div>
 
-          {/* 3. Banking & Financial (Required) + 4. Contact Info */}
-          <div className="pt-5 border-t border-[var(--border-default)] grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Landmark className="w-4 h-4 text-[var(--accent-lime-ink)]" />
-                  <h3 className="text-xs font-bold text-[var(--text-primary)]">
-                    3. Banking &amp; Financial
-                  </h3>
-                </div>
-                <span className="text-[11px] text-[var(--text-muted)]">Required</span>
+          {/* 3. Settlement and Payment (Required) */}
+          <div className="pt-5 border-t border-[var(--border-default)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-4 h-4 text-[var(--accent-lime-ink)]" />
+                <h3 className="text-xs font-bold text-[var(--text-primary)]">
+                  3. Settlement and Payment
+                </h3>
+              </div>
+              <span className="text-[11px] text-[var(--text-muted)]">Required</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+              <div>
+                <label htmlFor="ins-aba-account" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
+                  ABA Account *
+                </label>
+                <input
+                  id="ins-aba-account"
+                  type="text"
+                  placeholder="e.g. 004192597"
+                  value={record.banking_and_financial.aba_account ?? ''}
+                  onChange={(e) => {
+                    setRecord((prev) => ({
+                      ...prev,
+                      banking_and_financial: {
+                        ...prev.banking_and_financial,
+                        aba_account: e.target.value,
+                      },
+                    }));
+                    setFormErrors((prev) => ({ ...prev, 'banking_and_financial.aba_account': '' }));
+                  }}
+                  className={inputCls('banking_and_financial.aba_account')}
+                />
+                {formErrors['banking_and_financial.aba_account'] && (
+                  <p className="text-[10px] text-[var(--status-red-ink)] mt-1">
+                    {formErrors['banking_and_financial.aba_account']}
+                  </p>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                <div>
-                  <label htmlFor="ins-aba-account" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
-                    ABA Account *
-                  </label>
-                  <input
-                    id="ins-aba-account"
-                    type="text"
-                    placeholder="e.g. 004192597"
-                    value={record.banking_and_financial.aba_account ?? ''}
-                    onChange={(e) => {
-                      setRecord((prev) => ({
-                        ...prev,
-                        banking_and_financial: {
-                          ...prev.banking_and_financial,
-                          aba_account: e.target.value,
-                        },
-                      }));
-                      setFormErrors((prev) => ({ ...prev, 'banking_and_financial.aba_account': '' }));
-                    }}
-                    className={inputCls('banking_and_financial.aba_account')}
-                  />
-                  {formErrors['banking_and_financial.aba_account'] && (
-                    <p className="text-[10px] text-[var(--status-red-ink)] mt-1">
-                      {formErrors['banking_and_financial.aba_account']}
-                    </p>
-                  )}
-                </div>
+              <div>
+                <label htmlFor="ins-currency" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
+                  Currency
+                </label>
+                <TypeableSelect
+                  id="ins-currency"
+                  value={record.banking_and_financial.merchant_currency ?? 'USD'}
+                  onChange={(val) =>
+                    setRecord((prev) => ({
+                      ...prev,
+                      banking_and_financial: {
+                        ...prev.banking_and_financial,
+                        merchant_currency: val,
+                      },
+                    }))
+                  }
+                  options={[
+                    'USD',
+                    'KHR',
+                    ...(record.banking_and_financial.merchant_currency &&
+                    record.banking_and_financial.merchant_currency !== 'USD' &&
+                    record.banking_and_financial.merchant_currency !== 'KHR'
+                      ? [record.banking_and_financial.merchant_currency]
+                      : []),
+                  ]}
+                  allowCustom
+                  className={inputCls()}
+                />
+              </div>
 
-                <div>
-                  <label htmlFor="ins-currency" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
-                    Currency
-                  </label>
-                  <select
-                    id="ins-currency"
-                    value={record.banking_and_financial.merchant_currency ?? 'USD'}
-                    onChange={(e) =>
+              <div>
+                <label htmlFor="ins-settlement-period" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
+                  Settlement Period (T+)
+                </label>
+                {(() => {
+                  const rawPeriod = record.banking_and_financial.settlement_period ?? 'T+1';
+                  const digitsStr = rawPeriod.replace(/\D/g, '');
+                  const numericVal = digitsStr === '' ? 0 : Number.parseInt(digitsStr, 10);
+
+                  const setPeriodDays = (days: number) => {
+                    const clamped = Math.max(0, Math.min(365, days));
+                    setRecord((prev) => ({
+                      ...prev,
+                      banking_and_financial: {
+                        ...prev.banking_and_financial,
+                        settlement_period: `T+${clamped}`,
+                      },
+                    }));
+                  };
+
+                  return (
+                    <div className="h-[38px] glass-input-pill flex items-center justify-between gap-1 px-2.5">
+                      <span
+                        className="text-xs font-bold text-[var(--accent-lime-ink)] select-none shrink-0 pl-1"
+                        aria-hidden="true"
+                      >
+                        T+
+                      </span>
+                      <input
+                        id="ins-settlement-period"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        aria-label="Settlement Period T+ days"
+                        placeholder="1"
+                        value={digitsStr}
+                        onChange={(e) => {
+                          const nextDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                          setRecord((prev) => ({
+                            ...prev,
+                            banking_and_financial: {
+                              ...prev.banking_and_financial,
+                              settlement_period: nextDigits ? `T+${nextDigits}` : '',
+                            },
+                          }));
+                        }}
+                        onBlur={() => {
+                          setRecord((prev) => ({
+                            ...prev,
+                            banking_and_financial: {
+                              ...prev.banking_and_financial,
+                              settlement_period: normalizeSettlementPeriod(
+                                prev.banking_and_financial.settlement_period,
+                              ),
+                            },
+                          }));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            setPeriodDays(numericVal + 1);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            setPeriodDays(numericVal - 1);
+                          }
+                        }}
+                        className="w-full min-w-0 bg-transparent border-0 outline-none text-xs font-semibold text-[var(--text-primary)] tabular-nums"
+                      />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          aria-label="Decrease settlement days"
+                          onClick={() => setPeriodDays(numericVal - 1)}
+                          disabled={numericVal <= 0}
+                          className="w-6 h-6 rounded-full inline-flex items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#9be92b]/60 disabled:opacity-40 transition-colors"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Increase settlement days"
+                          onClick={() => setPeriodDays(numericVal + 1)}
+                          disabled={numericVal >= 365}
+                          className="w-6 h-6 rounded-full inline-flex items-center justify-center border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#9be92b]/60 disabled:opacity-40 transition-colors"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div>
+                <span className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
+                  Accept Bakong
+                </span>
+                <div className="h-[38px] px-3.5 glass-input-pill flex items-center justify-between gap-2">
+                  <NeumorphicSwitch
+                    id="ins-bakong"
+                    checked={(record.banking_and_financial.accept_bakong ?? 1) === 1}
+                    ariaLabel="Accept Bakong"
+                    labelText={
+                      (record.banking_and_financial.accept_bakong ?? 1) === 1
+                        ? 'Enabled'
+                        : 'Disabled'
+                    }
+                    labelTextClassName={`text-xs font-semibold whitespace-nowrap ${
+                      (record.banking_and_financial.accept_bakong ?? 1) === 1
+                        ? 'text-[var(--accent-lime-ink)]'
+                        : 'text-[var(--text-muted)]'
+                    }`}
+                    onChange={(checked) =>
                       setRecord((prev) => ({
                         ...prev,
                         banking_and_financial: {
                           ...prev.banking_and_financial,
-                          merchant_currency: e.target.value,
+                          accept_bakong: checked ? 1 : 0,
                         },
                       }))
                     }
-                    className={inputCls()}
-                  >
-                    <option value="USD">USD</option>
-                    <option value="KHR">KHR</option>
-                    {record.banking_and_financial.merchant_currency &&
-                      record.banking_and_financial.merchant_currency !== 'USD' &&
-                      record.banking_and_financial.merchant_currency !== 'KHR' && (
-                        <option value={record.banking_and_financial.merchant_currency}>
-                          {record.banking_and_financial.merchant_currency}
-                        </option>
-                      )}
-                  </select>
-                </div>
-
-                <div>
-                  <span className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1 truncate">
-                    Accept Bakong
-                  </span>
-                  <div className="h-[38px] px-3.5 glass-input-pill flex items-center justify-between gap-2">
-                    <NeumorphicSwitch
-                      id="ins-bakong"
-                      checked={(record.banking_and_financial.accept_bakong ?? 1) === 1}
-                      ariaLabel="Accept Bakong"
-                      labelText={
-                        (record.banking_and_financial.accept_bakong ?? 1) === 1
-                          ? 'Enabled'
-                          : 'Disabled'
-                      }
-                      labelTextClassName={`text-xs font-semibold whitespace-nowrap ${
-                        (record.banking_and_financial.accept_bakong ?? 1) === 1
-                          ? 'text-[var(--accent-lime-ink)]'
-                          : 'text-[var(--text-muted)]'
-                      }`}
-                      onChange={(checked) =>
-                        setRecord((prev) => ({
-                          ...prev,
-                          banking_and_financial: {
-                            ...prev.banking_and_financial,
-                            accept_bakong: checked ? 1 : 0,
-                          },
-                        }))
-                      }
-                    />
-                  </div>
+                  />
                 </div>
               </div>
             </div>
 
-            <div className="space-y-3">
+            {/* Main - Card & Sub Payment Scheme Enablement */}
+            {(() => {
+              const schemes: Record<CardPaymentScheme, boolean> = {
+                ...createDefaultCardSchemes(false),
+                ...(record.banking_and_financial.card_schemes ?? {}),
+              };
+              const isCardMainEnabled =
+                (record.banking_and_financial.card_enabled ?? 0) === 1;
+              const activeSubCount = CARD_PAYMENT_SCHEMES.filter(
+                (scheme) => isCardMainEnabled && schemes[scheme],
+              ).length;
+
+              const handleToggleMainCard = (checked: boolean) => {
+                setRecord((prev) => {
+                  const prevSchemes = {
+                    ...createDefaultCardSchemes(false),
+                    ...(prev.banking_and_financial.card_schemes ?? {}),
+                  };
+                  const hasAny = CARD_PAYMENT_SCHEMES.some((s) => prevSchemes[s]);
+                  const nextSchemes = checked
+                    ? hasAny
+                      ? prevSchemes
+                      : createDefaultCardSchemes(true)
+                    : createDefaultCardSchemes(false);
+                  return {
+                    ...prev,
+                    banking_and_financial: {
+                      ...prev.banking_and_financial,
+                      card_enabled: checked ? 1 : 0,
+                      card_schemes: nextSchemes,
+                    },
+                  };
+                });
+              };
+
+              const handleToggleSubScheme = (scheme: CardPaymentScheme) => {
+                setRecord((prev) => {
+                  const prevSchemes = {
+                    ...createDefaultCardSchemes(false),
+                    ...(prev.banking_and_financial.card_schemes ?? {}),
+                  };
+                  const nextValue = !(
+                    (prev.banking_and_financial.card_enabled ?? 0) === 1 &&
+                    prevSchemes[scheme]
+                  );
+                  const nextSchemes = {
+                    ...prevSchemes,
+                    [scheme]: nextValue,
+                  };
+                  const anyEnabled = CARD_PAYMENT_SCHEMES.some((s) => nextSchemes[s]);
+                  return {
+                    ...prev,
+                    banking_and_financial: {
+                      ...prev.banking_and_financial,
+                      card_enabled: anyEnabled ? 1 : 0,
+                      card_schemes: nextSchemes,
+                    },
+                  };
+                });
+              };
+
+              return (
+                <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)]/55 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <CreditCard className="w-4 h-4 text-[var(--accent-cyan-ink)]" />
+                      <div>
+                        <span className="block text-[11px] font-bold text-[var(--text-primary)]">
+                          Main — Card Enablement
+                        </span>
+                        <span className="block text-[10px] text-[var(--text-muted)]">
+                          Toggle Card acceptance and enable individual payment schemes below
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[10px] font-semibold text-[var(--text-muted)] tabular-nums">
+                        {activeSubCount}/{CARD_PAYMENT_SCHEMES.length} Active
+                      </span>
+                      <div className="h-[34px] px-3 glass-input-pill flex items-center">
+                        <NeumorphicSwitch
+                          id="ins-card-main"
+                          checked={isCardMainEnabled}
+                          ariaLabel="Main Card Enablement"
+                          labelText={isCardMainEnabled ? 'Card Enabled' : 'Card Disabled'}
+                          labelTextClassName={`text-xs font-semibold whitespace-nowrap ${
+                            isCardMainEnabled
+                              ? 'text-[var(--accent-lime-ink)]'
+                              : 'text-[var(--text-muted)]'
+                          }`}
+                          onChange={handleToggleMainCard}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[var(--border-default)]/70">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mr-1">
+                      Sub Schemes:
+                    </span>
+                    {CARD_PAYMENT_SCHEMES.map((scheme) => {
+                      const isActive = isCardMainEnabled && schemes[scheme];
+                      return (
+                        <button
+                          key={scheme}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => handleToggleSubScheme(scheme)}
+                          className={`glass-capsule-btn px-3 py-1.5 text-xs font-semibold transition-all ${
+                            isActive
+                              ? 'glass-capsule-btn-lime text-[var(--accent-lime-ink)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80'
+                          }`}
+                        >
+                          <span
+                            className={`w-3.5 h-3.5 rounded-full inline-flex items-center justify-center border ${
+                              isActive
+                                ? 'bg-[#9be92b]/25 border-[#9be92b]/70 text-[var(--accent-lime-ink)]'
+                                : 'border-[var(--border-strong)] bg-transparent'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </span>
+                          <span>{scheme}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* 4. Contact Info */}
+          <div className="pt-5 border-t border-[var(--border-default)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Phone className="w-4 h-4 text-[var(--accent-cyan-ink)]" />
@@ -847,7 +1122,6 @@ export function OnboardingPipelineView({
                   />
                 </div>
               </div>
-            </div>
           </div>
 
           {/* 5. System & Hierarchy + 6. Timestamps */}
@@ -1077,52 +1351,86 @@ export function OnboardingPipelineView({
                       className={inputCls()}
                     />
                   </div>
+
+                  <div>
+                    <label htmlFor="ins-type-inspection" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
+                      Type Inspection
+                    </label>
+                    <TypeableSelect
+                      id="ins-type-inspection"
+                      value={record.timestamps?.inspection_type ?? 'Onsite'}
+                      onChange={(val) =>
+                        setRecord((prev) => ({
+                          ...prev,
+                          timestamps: {
+                            ...prev.timestamps,
+                            inspection_type: val as InspectionType,
+                          },
+                        }))
+                      }
+                      options={[...INSPECTION_TYPE_OPTIONS]}
+                      className={inputCls()}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="ins-inspection-date" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
+                      Inspection Date
+                    </label>
+                    <input
+                      id="ins-inspection-date"
+                      type="date"
+                      value={record.timestamps?.inspection_date ?? ''}
+                      onChange={(e) =>
+                        setRecord((prev) => ({
+                          ...prev,
+                          timestamps: {
+                            ...prev.timestamps,
+                            inspection_date: e.target.value,
+                          },
+                        }))
+                      }
+                      className={inputCls()}
+                    />
+                  </div>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--border-default)]">
                 <div>
                   <label htmlFor="ins-pipeline-stage" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
-                    Pipeline Stage
+                    Stage
                   </label>
-                  <select
+                  <TypeableSelect
                     id="ins-pipeline-stage"
                     value={formStage}
-                    onChange={(e) => setFormStage(e.target.value as OnboardingStage)}
+                    onChange={(val) => setFormStage(val as OnboardingStage)}
+                    options={[...ONBOARDING_STAGES]}
                     className={inputCls()}
-                  >
-                    {ONBOARDING_STAGES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div>
                   <label htmlFor="ins-pipeline-risk" className="block text-[11px] font-semibold text-[var(--text-muted)] mb-1">
                     Risk Rating
                   </label>
-                  <select
+                  <TypeableSelect
                     id="ins-pipeline-risk"
                     value={formRisk}
-                    onChange={(e) => setFormRisk(e.target.value as RiskRating)}
+                    onChange={(val) => setFormRisk(val as RiskRating)}
+                    options={['Low', 'Medium', 'High']}
                     className={inputCls()}
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
+                  />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => handleResetToNew(false)}
-              className="glass-capsule-btn px-4 py-2 text-[var(--text-secondary)] text-xs font-semibold"
+              className="glass-capsule-btn h-[38px] min-w-[116px] px-4 text-[var(--text-secondary)] text-xs font-semibold"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{editingItemId ? 'Discard Changes' : 'Reset Form'}</span>
@@ -1130,22 +1438,21 @@ export function OnboardingPipelineView({
 
             <HoverSlideButton
               type="submit"
-              textOne={
-                editingItemId ? 'Update Inspection Record' : 'Save Inspection Record'
-              }
-              textTwo={editingItemId ? 'Apply!' : 'Commit!'}
+              textOne="Save"
+              textTwo="Save"
+              className="!h-[38px] !min-w-[116px] !px-5"
             />
           </div>
         </form>
       </section>
 
-      {/* Onboarding & Field Inspection Table */}
+      {/* Onboarding & Inspection Table */}
       <section className="glass-card overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-default)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ClipboardCheck className="w-4 h-4 text-[var(--accent-lime-ink)]" />
             <h2 className="text-xs font-bold tracking-[0.06em] uppercase text-[var(--text-primary)]">
-              Onboarding &amp; Field Inspection Pipeline
+              Onboarding &amp; Inspection Pipeline
             </h2>
             <span className="glass-badge bg-[var(--bg-control)] text-[var(--text-muted)] tabular-nums">
               <span
@@ -1157,19 +1464,19 @@ export function OnboardingPipelineView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filter onboarding by risk rating"
+            <TypeableSelect
+              ariaLabel="Filter onboarding by risk rating"
               value={riskFilter}
-              onChange={(e) =>
-                setRiskFilter(e.target.value as 'ALL' | RiskRating)
-              }
-              className="glass-input-pill px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
-            >
-              <option value="ALL">All Risk Ratings</option>
-              <option value="Low">Low Risk</option>
-              <option value="Medium">Medium Risk</option>
-              <option value="High">High Risk</option>
-            </select>
+              onChange={(val) => setRiskFilter(val as 'ALL' | RiskRating)}
+              options={[
+                { value: 'ALL', label: 'All Risk Ratings' },
+                { value: 'Low', label: 'Low Risk' },
+                { value: 'Medium', label: 'Medium Risk' },
+                { value: 'High', label: 'High Risk' },
+              ]}
+              containerClassName="w-44"
+              className="glass-input-pill w-full px-3.5 py-1.5 text-xs text-[var(--text-secondary)]"
+            />
 
             {stageFilter !== 'ALL' && (
               <button
@@ -1213,8 +1520,13 @@ export function OnboardingPipelineView({
                       <div className="font-bold text-[var(--text-primary)] truncate">
                         {ins?.merchant_profile.merchant_name ?? item.merchantNameEn}
                       </div>
+                      {ins?.merchant_profile.merchant_entity && (
+                        <div className="text-[10px] text-[var(--text-muted)] truncate">
+                          {ins.merchant_profile.merchant_entity}
+                        </div>
+                      )}
                       <div className="text-[11px] text-[var(--accent-cyan-ink)] mt-0.5 tabular-nums font-mono truncate">
-                        {ins?.merchant_profile.merchant_mid ?? `MID-${item.cif}`} · CIF {ins?.merchant_profile.cif ?? item.cif}
+                        {normalizeMerchantMid(ins?.merchant_profile.merchant_mid ?? item.cif)} · CIF {ins?.merchant_profile.cif ?? item.cif}
                       </div>
                       <p className="text-[11px] text-[var(--text-muted)] mt-1 truncate">
                         {ins
@@ -1241,18 +1553,16 @@ export function OnboardingPipelineView({
                       </span>
                     </td>
                     <td className="py-3 px-2 whitespace-nowrap">
-                      <select
-                        aria-label={`Risk rating for ${item.merchantNameEn}`}
+                      <TypeableSelect
+                        ariaLabel={`Risk rating for ${item.merchantNameEn}`}
                         value={item.riskRating}
-                        onChange={(e) =>
-                          onUpdateRisk(item.id, e.target.value as RiskRating)
+                        onChange={(val) =>
+                          onUpdateRisk(item.id, val as RiskRating)
                         }
-                        className={`glass-input-pill px-2.5 py-1 text-[11px] font-bold ${RISK_STYLE[item.riskRating]}`}
-                      >
-                        <option value="Low">Low</option>
-                        <option value="Medium">Medium</option>
-                        <option value="High">High</option>
-                      </select>
+                        options={['Low', 'Medium', 'High']}
+                        containerClassName="w-28"
+                        className={`glass-input-pill w-full px-2.5 py-1 text-[11px] font-bold ${RISK_STYLE[item.riskRating]}`}
+                      />
                     </td>
                     <td className="py-3 px-2 whitespace-nowrap">
                       <span

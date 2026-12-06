@@ -32,12 +32,18 @@ export default defineConfig(({ mode }) => {
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     '';
 
+  const defineEnv: Record<string, string> = {};
+  if (supabaseUrl) {
+    defineEnv['import.meta.env.VITE_SUPABASE_URL'] = JSON.stringify(supabaseUrl);
+  }
+  if (supabaseAnonKey) {
+    defineEnv['import.meta.env.VITE_SUPABASE_ANON_KEY'] =
+      JSON.stringify(supabaseAnonKey);
+  }
+
   return {
     base: './',
-    define: {
-      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
-      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
-    },
+    ...(Object.keys(defineEnv).length > 0 ? { define: defineEnv } : {}),
     plugins: [
       react(),
       tailwindcss(),

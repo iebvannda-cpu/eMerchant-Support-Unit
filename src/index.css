@@ -726,6 +726,7 @@
 .snail-btn.snail-select {
   appearance: none;
   -webkit-appearance: none;
+  cursor: text;
   min-height: 36px;
   padding: 0.35rem 2rem 0.35rem 0.9rem;
   font-family: var(--font-sans);
@@ -733,6 +734,11 @@
   font-weight: 600;
   line-height: 1.25;
   color: var(--text-primary);
+}
+
+.snail-btn.snail-select::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
 }
 
 .snail-btn.snail-select:hover,

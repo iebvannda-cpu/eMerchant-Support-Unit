@@ -11,7 +11,7 @@ import { evaluateSupportTicketSla } from './supportKeyLogic';
 export const ONBOARDING_STAGES: OnboardingStage[] = [
   'Draft',
   'Underwriting Review',
-  'Field Inspection',
+  'Inspection',
   'Agreement Signed',
   'Active Production',
 ];

@@ -114,16 +114,24 @@ export type WorkspaceView =
 export type OnboardingStage =
   | 'Draft'
   | 'Underwriting Review'
-  | 'Field Inspection'
+  | 'Inspection'
   | 'Agreement Signed'
   | 'Active Production';
+
+export type InspectionType =
+  | 'Online'
+  | 'Onsite'
+  | 'Skip Inspection'
+  | 'VIP';
 
 export type RiskRating = 'Low' | 'Medium' | 'High';
 
 export interface OnboardingMerchantProfile {
   merchant_mid: string;
   merchant_name: string;
+  merchant_entity?: string;
   merchant_id: number;
+  jira_ticket?: string;
   merchant_bussiness_type?: string;
   cif?: number;
   registration_type?: string;
@@ -133,6 +141,7 @@ export interface OnboardingMerchantProfile {
 export interface OnboardingOutletDetails {
   outlet_id: number;
   outlet_name: string;
+  mcc?: string;
   outlet_city_province?: string;
   outlet_address?: string;
   outlet_phone?: string;
@@ -140,10 +149,21 @@ export interface OnboardingOutletDetails {
   longitude?: number;
 }
 
+export type CardPaymentScheme =
+  | 'Visa'
+  | 'MasterCard'
+  | 'UPI'
+  | 'JCB'
+  | 'WeChat'
+  | 'Alipay';
+
 export interface OnboardingBankingAndFinancial {
   aba_account?: string;
   merchant_currency?: string;
+  settlement_period?: string;
   accept_bakong?: 0 | 1;
+  card_enabled?: 0 | 1;
+  card_schemes?: Record<CardPaymentScheme, boolean>;
 }
 
 export interface OnboardingContactInfo {
@@ -164,6 +184,8 @@ export interface OnboardingSystemAndHierarchy {
 export interface OnboardingTimestamps {
   crdate?: string;
   dormancy_live_date?: string;
+  inspection_type?: InspectionType;
+  inspection_date?: string;
 }
 
 export interface OnboardingInspectionRecord {

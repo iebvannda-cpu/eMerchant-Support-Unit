@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { TypeableSelect } from './TypeableSelect';
 
 interface BottomActionRibbonProps {
   onImportFile: (file: File) => void;
@@ -86,22 +87,19 @@ export function BottomActionRibbon({
             <span>Import Excel / CSV</span>
           </LiquidGlassButton>
 
-          <div className="snail-btn-wrap shrink-0">
-            <select
-              aria-label="Select export or template format"
+          <div className="snail-btn-wrap shrink-0 min-w-[200px]">
+            <TypeableSelect
+              ariaLabel="Select export or template format"
               value={exportFormat}
-              onChange={(e) =>
-                setExportFormat(e.target.value as 'csv' | 'xlsx' | 'template')
+              onChange={(val) =>
+                setExportFormat(val as 'csv' | 'xlsx' | 'template')
               }
+              options={[
+                { value: 'csv', label: `CSV Portfolio (${exportCount})` },
+                { value: 'xlsx', label: `Excel Portfolio (${exportCount})` },
+                { value: 'template', label: 'Excel Schema Template' },
+              ]}
               className="snail-btn snail-select"
-            >
-              <option value="csv">CSV Portfolio ({exportCount})</option>
-              <option value="xlsx">Excel Portfolio ({exportCount})</option>
-              <option value="template">Excel Schema Template</option>
-            </select>
-            <ChevronDown
-              className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-              aria-hidden="true"
             />
             <div className="snail-btn-shadow" aria-hidden="true" />
           </div>

@@ -1,4 +1,6 @@
 import type {
+  CardPaymentScheme,
+  InspectionType,
   Merchant,
   OnboardingInspectionRecord,
   OnboardingPipelineItem,
@@ -13,9 +15,23 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
       type: 'OBJECT',
       description: 'Core merchant identity and registration information',
       properties: {
-        merchant_mid: { type: 'STRING', description: 'Merchant MID number' },
+        merchant_mid: {
+          type: 'STRING',
+          description: 'Merchant MID number (digits only, max 15 digits)',
+        },
         merchant_name: { type: 'STRING', description: 'Registered merchant name' },
-        merchant_id: { type: 'INTEGER', description: 'Unique merchant identifier' },
+        merchant_entity: {
+          type: 'STRING',
+          description: 'Merchant legal entity or ownership structure',
+        },
+        merchant_id: {
+          type: 'INTEGER',
+          description: 'Jira ticket numeric identifier',
+        },
+        jira_ticket: {
+          type: 'STRING',
+          description: 'Jira ticket reference',
+        },
         merchant_bussiness_type: {
           type: 'STRING',
           description: 'Business category (e.g., Food & Drink, Grocery)',
@@ -39,8 +55,12 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
       type: 'OBJECT',
       description: 'Physical store location and geo-coordinates',
       properties: {
-        outlet_id: { type: 'INTEGER', description: 'Outlet identifier' },
+        outlet_id: { type: 'INTEGER', description: 'Terminal identifier' },
         outlet_name: { type: 'STRING', description: 'Name of the outlet location' },
+        mcc: {
+          type: 'STRING',
+          description: 'Merchant Category Code (4 digits)',
+        },
         outlet_city_province: {
           type: 'STRING',
           description: 'City or Province (e.g., KANDAL, SIEM REAP)',
@@ -54,7 +74,7 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
     },
     banking_and_financial: {
       type: 'OBJECT',
-      description: 'Settlement account and currency parameters',
+      description: 'Settlement and payment acceptance parameters',
       properties: {
         aba_account: {
           type: 'STRING',
@@ -64,9 +84,22 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
           type: 'STRING',
           description: 'Currency code (USD, KHR)',
         },
+        settlement_period: {
+          type: 'STRING',
+          description: 'Settlement period cycle (e.g., T+0, T+1, T+2, T+3)',
+        },
         accept_bakong: {
           type: 'INTEGER',
           description: 'Bakong payment acceptance flag (1 or 0)',
+        },
+        card_enabled: {
+          type: 'INTEGER',
+          description: 'Main card payment acceptance enablement flag (1 or 0)',
+        },
+        card_schemes: {
+          type: 'OBJECT',
+          description:
+            'Individual enablement flags for Visa, MasterCard, UPI, JCB, WeChat, and Alipay',
         },
       },
     },
@@ -102,7 +135,7 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
     },
     timestamps: {
       type: 'OBJECT',
-      description: 'Record creation and dormancy dates',
+      description: 'Record creation, dormancy, and inspection schedule',
       properties: {
         crdate: {
           type: 'STRING',
@@ -111,6 +144,14 @@ export const ONBOARDING_INSPECTION_JSON_SCHEMA = {
         dormancy_live_date: {
           type: 'STRING',
           description: 'Dormancy live date',
+        },
+        inspection_type: {
+          type: 'STRING',
+          description: 'Inspection type (Online, Onsite, Skip Inspection, VIP)',
+        },
+        inspection_date: {
+          type: 'STRING',
+          description: 'Scheduled or completed inspection date (YYYY-MM-DD)',
         },
       },
     },
@@ -130,6 +171,67 @@ export const CAMBODIA_PROVINCE_OPTIONS = [
   'SVAY RIENG',
   'TAKEO',
 ] as const;
+
+export const MERCHANT_MID_MAX_DIGITS = 15;
+export const MCC_MAX_DIGITS = 4;
+
+export const SETTLEMENT_PERIOD_OPTIONS = [
+  'T+0',
+  'T+1',
+  'T+2',
+  'T+3',
+  'T+5',
+  'T+7',
+] as const;
+
+export const CARD_PAYMENT_SCHEMES: readonly CardPaymentScheme[] = [
+  'Visa',
+  'MasterCard',
+  'UPI',
+  'JCB',
+  'WeChat',
+  'Alipay',
+] as const;
+
+export const INSPECTION_TYPE_OPTIONS: readonly InspectionType[] = [
+  'Online',
+  'Onsite',
+  'Skip Inspection',
+  'VIP',
+] as const;
+
+export function createDefaultCardSchemes(
+  enabled = false,
+): Record<CardPaymentScheme, boolean> {
+  return {
+    Visa: enabled,
+    MasterCard: enabled,
+    UPI: enabled,
+    JCB: enabled,
+    WeChat: enabled,
+    Alipay: enabled,
+  };
+}
+
+export function normalizeSettlementPeriod(raw: string | undefined | null): string {
+  const trimmed = String(raw ?? '').trim().toUpperCase();
+  if (!trimmed) return 'T+1';
+  if (/^T\+\d+$/.test(trimmed)) return trimmed;
+  const digits = trimmed.replace(/\D/g, '');
+  return digits ? `T+${digits}` : trimmed;
+}
+
+export function normalizeMerchantMid(raw: string | number | undefined | null): string {
+  return String(raw ?? '')
+    .replace(/\D/g, '')
+    .slice(0, MERCHANT_MID_MAX_DIGITS);
+}
+
+export function normalizeMcc(raw: string | number | undefined | null): string {
+  return String(raw ?? '')
+    .replace(/\D/g, '')
+    .slice(0, MCC_MAX_DIGITS);
+}
 
 export function formatCrdateTimestamp(date: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -163,9 +265,14 @@ export function createInspectionRecordFromMerchant(
 
   return {
     merchant_profile: {
-      merchant_mid: `MID-${merchant.cif || merchant.id}`,
+      merchant_mid: normalizeMerchantMid(merchant.cif || merchant.id),
       merchant_name: merchant.merchant_name_en,
+      merchant_entity:
+        merchant.register_type === 'MMP'
+          ? 'Corporate / Co., Ltd.'
+          : 'Individual',
       merchant_id: merchant.id,
+      jira_ticket: String(merchant.id),
       merchant_bussiness_type: merchant.business_category || 'Food & Drink',
       cif: Number.isFinite(numericCif) ? numericCif : merchant.id * 1000,
       registration_type:
@@ -176,6 +283,7 @@ export function createInspectionRecordFromMerchant(
       outlet_id: overrides?.outletId ?? merchant.id * 100 + 1,
       outlet_name:
         overrides?.outletName ?? `${merchant.merchant_name_en} - Main Outlet`,
+      mcc: '',
       outlet_city_province:
         overrides?.cityProvince ??
         (merchant.address.toUpperCase().includes('SIEM REAP')
@@ -194,7 +302,10 @@ export function createInspectionRecordFromMerchant(
     banking_and_financial: {
       aba_account: primaryAccount || '001294821',
       merchant_currency: currency,
+      settlement_period: 'T+1',
       accept_bakong: 1,
+      card_enabled: 0,
+      card_schemes: createDefaultCardSchemes(false),
     },
     contact_info: {
       phone_number:
@@ -223,6 +334,8 @@ export function createInspectionRecordFromMerchant(
         merchant.dormancy_date && merchant.dormancy_date !== 'N/A'
           ? merchant.dormancy_date
           : '',
+      inspection_type: merchant.merchant_type === 'Online' ? 'Online' : 'Onsite',
+      inspection_date: '',
     },
   };
 }
@@ -233,9 +346,11 @@ export function createDefaultInspectionRecord(
   const padded = String(nextNumericId).padStart(4, '0');
   return {
     merchant_profile: {
-      merchant_mid: `MID-100${padded}`,
+      merchant_mid: normalizeMerchantMid(`100${padded}`),
       merchant_name: '',
+      merchant_entity: '',
       merchant_id: nextNumericId,
+      jira_ticket: String(nextNumericId),
       merchant_bussiness_type: 'Food & Drink',
       cif: 4190000 + nextNumericId,
       registration_type: 'individual',
@@ -244,6 +359,7 @@ export function createDefaultInspectionRecord(
     outlet_details: {
       outlet_id: nextNumericId * 10 + 1,
       outlet_name: '',
+      mcc: '',
       outlet_city_province: 'PHNOM PENH',
       outlet_address: '',
       outlet_phone: '',
@@ -253,7 +369,10 @@ export function createDefaultInspectionRecord(
     banking_and_financial: {
       aba_account: '',
       merchant_currency: 'USD',
+      settlement_period: 'T+1',
       accept_bakong: 1,
+      card_enabled: 0,
+      card_schemes: createDefaultCardSchemes(false),
     },
     contact_info: {
       phone_number: '',
@@ -271,6 +390,8 @@ export function createDefaultInspectionRecord(
     timestamps: {
       crdate: formatCrdateTimestamp(new Date()),
       dormancy_live_date: '',
+      inspection_type: 'Onsite',
+      inspection_date: '',
     },
   };
 }
@@ -279,7 +400,43 @@ export function createInspectionRecordFromPipelineItem(
   item: OnboardingPipelineItem,
 ): OnboardingInspectionRecord {
   if (item.inspectionRecord) {
-    return item.inspectionRecord;
+    const existingSchemes = item.inspectionRecord.banking_and_financial.card_schemes;
+    const normalizedSchemes: Record<CardPaymentScheme, boolean> = {
+      ...createDefaultCardSchemes(false),
+      ...(existingSchemes ?? {}),
+    };
+    const anySchemeEnabled = CARD_PAYMENT_SCHEMES.some((s) => normalizedSchemes[s]);
+    return {
+      ...item.inspectionRecord,
+      merchant_profile: {
+        ...item.inspectionRecord.merchant_profile,
+        merchant_mid: normalizeMerchantMid(
+          item.inspectionRecord.merchant_profile.merchant_mid,
+        ),
+        merchant_entity:
+          item.inspectionRecord.merchant_profile.merchant_entity ?? '',
+        jira_ticket:
+          item.inspectionRecord.merchant_profile.jira_ticket ??
+          String(item.inspectionRecord.merchant_profile.merchant_id),
+      },
+      banking_and_financial: {
+        ...item.inspectionRecord.banking_and_financial,
+        settlement_period: normalizeSettlementPeriod(
+          item.inspectionRecord.banking_and_financial.settlement_period,
+        ),
+        card_enabled:
+          item.inspectionRecord.banking_and_financial.card_enabled ??
+          (anySchemeEnabled ? 1 : 0),
+        card_schemes: normalizedSchemes,
+      },
+      timestamps: {
+        ...item.inspectionRecord.timestamps,
+        inspection_type:
+          item.inspectionRecord.timestamps?.inspection_type ??
+          (item.merchantType === 'Online' ? 'Online' : 'Onsite'),
+        inspection_date: item.inspectionRecord.timestamps?.inspection_date ?? '',
+      },
+    };
   }
   const numericCif = Number.parseInt(item.cif.replace(/\D/g, ''), 10);
   const numericItem = Number.parseInt(item.id.replace(/\D/g, ''), 10);
@@ -289,9 +446,12 @@ export function createInspectionRecordFromPipelineItem(
 
   return {
     merchant_profile: {
-      merchant_mid: `MID-${item.cif || item.merchantId}`,
+      merchant_mid: normalizeMerchantMid(item.cif || item.merchantId),
       merchant_name: item.merchantNameEn,
+      merchant_entity:
+        item.channel === 'MMP' ? 'Corporate / Co., Ltd.' : 'Individual',
       merchant_id: item.merchantId,
+      jira_ticket: String(item.merchantId),
       merchant_bussiness_type:
         item.merchantType === 'Online' ? 'E-Commerce & Retail' : 'Food & Drink',
       cif: Number.isFinite(numericCif) ? numericCif : 4190000 + item.merchantId,
@@ -301,6 +461,7 @@ export function createInspectionRecordFromPipelineItem(
     outlet_details: {
       outlet_id: outletId,
       outlet_name: `${item.merchantNameEn} Outlet`,
+      mcc: '',
       outlet_city_province: item.notes.toUpperCase().includes('SIEM REAP')
         ? 'SIEM REAP'
         : item.notes.toUpperCase().includes('KANDAL')
@@ -314,7 +475,10 @@ export function createInspectionRecordFromPipelineItem(
     banking_and_financial: {
       aba_account: `00${String(item.merchantId).padStart(7, '1')}`,
       merchant_currency: 'USD',
+      settlement_period: 'T+1',
       accept_bakong: 1,
+      card_enabled: 0,
+      card_schemes: createDefaultCardSchemes(false),
     },
     contact_info: {
       phone_number: '+855 12 889 412',
@@ -332,6 +496,8 @@ export function createInspectionRecordFromPipelineItem(
     timestamps: {
       crdate: formatCrdateTimestamp(new Date()),
       dormancy_live_date: '',
+      inspection_type: item.merchantType === 'Online' ? 'Online' : 'Onsite',
+      inspection_date: '',
     },
   };
 }
@@ -339,10 +505,38 @@ export function createInspectionRecordFromPipelineItem(
 export function hydrateOnboardingPipelineItem(
   item: OnboardingPipelineItem,
 ): OnboardingPipelineItem {
-  if (item.inspectionRecord) return item;
+  const normalizedStage: OnboardingStage =
+    (item.stage as string) === 'Field Inspection' ? 'Inspection' : item.stage;
+
+  if (item.inspectionRecord) {
+    const normalizedMid = normalizeMerchantMid(
+      item.inspectionRecord.merchant_profile.merchant_mid,
+    );
+    if (
+      normalizedStage === item.stage &&
+      normalizedMid === item.inspectionRecord.merchant_profile.merchant_mid
+    ) {
+      return item;
+    }
+    return {
+      ...item,
+      stage: normalizedStage,
+      inspectionRecord: {
+        ...item.inspectionRecord,
+        merchant_profile: {
+          ...item.inspectionRecord.merchant_profile,
+          merchant_mid: normalizedMid,
+        },
+      },
+    };
+  }
   return {
     ...item,
-    inspectionRecord: createInspectionRecordFromPipelineItem(item),
+    stage: normalizedStage,
+    inspectionRecord: createInspectionRecordFromPipelineItem({
+      ...item,
+      stage: normalizedStage,
+    }),
   };
 }
 
@@ -356,28 +550,40 @@ export function validateOnboardingInspectionRecord(
 ): InspectionValidationResult {
   const errors: Record<string, string> = {};
 
-  if (!record.merchant_profile.merchant_mid.trim()) {
-    errors['merchant_profile.merchant_mid'] = 'merchant_mid is required';
+  const trimmedMid = record.merchant_profile.merchant_mid.trim();
+  if (!trimmedMid) {
+    errors['merchant_profile.merchant_mid'] = 'Merchant MID is required';
+  } else if (!/^\d{1,15}$/.test(trimmedMid)) {
+    errors['merchant_profile.merchant_mid'] =
+      'Merchant MID must be numeric and at most 15 digits';
   }
   if (!record.merchant_profile.merchant_name.trim()) {
-    errors['merchant_profile.merchant_name'] = 'merchant_name is required';
+    errors['merchant_profile.merchant_name'] = 'Merchant Name is required';
   }
+  const hasJiraTicketText =
+    record.merchant_profile.jira_ticket !== undefined
+      ? record.merchant_profile.jira_ticket.trim().length > 0
+      : true;
   if (
+    !hasJiraTicketText ||
     !Number.isInteger(record.merchant_profile.merchant_id) ||
     record.merchant_profile.merchant_id <= 0
   ) {
-    errors['merchant_profile.merchant_id'] =
-      'merchant_id must be a positive integer';
+    errors['merchant_profile.merchant_id'] = 'Jira ticket is required';
   }
 
   if (
     !Number.isInteger(record.outlet_details.outlet_id) ||
     record.outlet_details.outlet_id <= 0
   ) {
-    errors['outlet_details.outlet_id'] = 'outlet_id must be a positive integer';
+    errors['outlet_details.outlet_id'] = 'Terminal ID must be a positive integer';
   }
   if (!record.outlet_details.outlet_name.trim()) {
     errors['outlet_details.outlet_name'] = 'outlet_name is required';
+  }
+  const trimmedMcc = (record.outlet_details.mcc ?? '').trim();
+  if (trimmedMcc && !/^\d{1,4}$/.test(trimmedMcc)) {
+    errors['outlet_details.mcc'] = 'MCC must be numeric and at most 4 digits';
   }
 
   if (

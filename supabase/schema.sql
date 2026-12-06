@@ -1,5 +1,5 @@
 -- eMerchant Profile & Portfolio Workspace — Supabase PostgreSQL Schema
--- Run this script once in your Supabase project's SQL Editor.
+-- Paste this entire script into Supabase -> SQL Editor -> New query, then click Run.
 
 create table if not exists public.merchants (
   id bigint primary key,
@@ -100,7 +100,7 @@ create table if not exists public.workspace_preferences (
   updated_at timestamptz not null default now()
 );
 
--- Enable Row Level Security (RLS) across all workspace tables
+-- Enable Row Level Security (RLS) on every table
 alter table public.merchants enable row level security;
 alter table public.maker_checker_requests enable row level security;
 alter table public.audit_logs enable row level security;
@@ -113,34 +113,39 @@ alter table public.team_kpi_units enable row level security;
 alter table public.system_users enable row level security;
 alter table public.workspace_preferences enable row level security;
 
--- Authenticated operator access policies (customize by role/email claim as needed)
-do $$
-declare
-  tbl text;
-begin
-  foreach tbl in array array[
-    'merchants',
-    'maker_checker_requests',
-    'audit_logs',
-    'onboarding_pipeline',
-    'velocity_alerts',
-    'support_tickets',
-    'support_key_tickets',
-    'project_initiatives',
-    'team_kpi_units',
-    'system_users',
-    'workspace_preferences'
-  ]
-  loop
-    execute format('drop policy if exists "Authenticated read %I" on public.%I', tbl, tbl);
-    execute format('drop policy if exists "Authenticated write %I" on public.%I', tbl, tbl);
-    execute format(
-      'create policy "Authenticated read %I" on public.%I for select to authenticated using (true)',
-      tbl, tbl
-    );
-    execute format(
-      'create policy "Authenticated write %I" on public.%I for all to authenticated using (true) with check (true)',
-      tbl, tbl
-    );
-  end loop;
-end $$;
+-- Single authenticated access policy per table (idempotent)
+drop policy if exists "Authenticated access merchants" on public.merchants;
+create policy "Authenticated access merchants" on public.merchants for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access maker_checker_requests" on public.maker_checker_requests;
+create policy "Authenticated access maker_checker_requests" on public.maker_checker_requests for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access audit_logs" on public.audit_logs;
+create policy "Authenticated access audit_logs" on public.audit_logs for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access onboarding_pipeline" on public.onboarding_pipeline;
+create policy "Authenticated access onboarding_pipeline" on public.onboarding_pipeline for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access velocity_alerts" on public.velocity_alerts;
+create policy "Authenticated access velocity_alerts" on public.velocity_alerts for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access support_tickets" on public.support_tickets;
+create policy "Authenticated access support_tickets" on public.support_tickets for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access support_key_tickets" on public.support_key_tickets;
+create policy "Authenticated access support_key_tickets" on public.support_key_tickets for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access project_initiatives" on public.project_initiatives;
+create policy "Authenticated access project_initiatives" on public.project_initiatives for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access team_kpi_units" on public.team_kpi_units;
+create policy "Authenticated access team_kpi_units" on public.team_kpi_units for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access system_users" on public.system_users;
+create policy "Authenticated access system_users" on public.system_users for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated access workspace_preferences" on public.workspace_preferences;
+create policy "Authenticated access workspace_preferences" on public.workspace_preferences for all to authenticated using (true) with check (true);
+
+-- Refresh PostgREST schema cache immediately
+notify pgrst, 'reload schema';

@@ -17,11 +17,21 @@ export interface WorkspaceUser {
   isAnonymous: boolean;
 }
 
+export interface EmailSignUpResult {
+  needsEmailConfirmation: boolean;
+}
+
 interface FirebaseContextValue {
   user: WorkspaceUser | null;
   authReady: boolean;
   authBusy: boolean;
   signIn: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    fullName?: string,
+  ) => Promise<EmailSignUpResult>;
   signOut: () => Promise<void>;
 }
 
@@ -108,18 +118,59 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const signInWithEmail = async (email: string, password: string) => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured in this environment.');
+    }
+    setAuthBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) throw error;
+      if (data.user) {
+        setUser(mapSupabaseUser(data.user));
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const signUpWithEmail = async (
+    email: string,
+    password: string,
+    fullName?: string,
+  ): Promise<EmailSignUpResult> => {
+    if (!supabase) {
+      throw new Error('Supabase is not configured in this environment.');
+    }
+    setAuthBusy(true);
+    try {
+      const trimmedName = fullName?.trim();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: trimmedName
+          ? { data: { full_name: trimmedName } }
+          : undefined,
+      });
+      if (error) throw error;
+      if (data.session?.user) {
+        setUser(mapSupabaseUser(data.session.user));
+        return { needsEmailConfirmation: false };
+      }
+      return { needsEmailConfirmation: true };
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const signIn = async () => {
     setAuthBusy(true);
     try {
       if (supabase) {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: 'google',
-          options: {
-            redirectTo: window.location.origin + window.location.pathname,
-          },
-        });
-        if (error) throw error;
-        return;
+        throw new Error('Please sign in with your email and password.');
       }
 
       await new Promise((r) => setTimeout(r, 250));
@@ -170,6 +221,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         authReady,
         authBusy,
         signIn,
+        signInWithEmail,
+        signUpWithEmail,
         signOut,
       }}
     >

@@ -94,7 +94,7 @@ export function TopBar({
             >
               <LogIn className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
               <span className="hidden sm:inline">
-                {authBusy ? 'Signing in...' : 'Sign in with Google'}
+                {authBusy ? 'Signing in...' : 'Sign in'}
               </span>
               <span className="sm:hidden">Sign in</span>
             </LiquidGlassButton>

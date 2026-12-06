@@ -5,6 +5,7 @@ import {
   loadSystemUsersFromSupabase,
   upsertSystemUserInSupabase,
 } from '../utils/supabaseWorkspace';
+import { TypeableSelect } from './TypeableSelect';
 
 const USER_STORAGE_KEY = 'emerchant_system_users_v1';
 
@@ -384,14 +385,13 @@ export function UserManagementView({
                   <label className="block font-semibold text-[var(--text-secondary)] mb-1">
                     Status
                   </label>
-                  <select
+                  <TypeableSelect
+                    ariaLabel="User status"
                     value={formStatus}
-                    onChange={(e) => setFormStatus(e.target.value as 'Active' | 'Inactive')}
+                    onChange={(val) => setFormStatus(val as 'Active' | 'Inactive')}
+                    options={['Active', 'Inactive']}
                     className="glass-input-pill w-full px-3.5 py-2 text-xs"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
+                  />
                 </div>
               </div>
 

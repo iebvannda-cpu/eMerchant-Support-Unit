@@ -12,6 +12,7 @@ import type { WorkspaceUser } from '../contexts/FirebaseContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { HoverSlideButton } from './HoverSlideButton';
 import { NeumorphicSwitch } from './NeumorphicSwitch';
+import { TypeableSelect } from './TypeableSelect';
 import type { ThemeMode } from '../utils/themeLogic';
 
 export interface WorkspacePreferences {
@@ -125,21 +126,23 @@ export function SettingsView({
                   Choose whether uploaded files merge by CIF or replace active rows.
                 </p>
               </div>
-              <select
+              <TypeableSelect
                 id="setting-import-mode"
                 value={importMode}
-                onChange={(e) => {
-                  const next = e.target.value as 'merge' | 'replace';
+                onChange={(val) => {
+                  const next = val as 'merge' | 'replace';
                   onChangeImportMode(next);
                   onNotify(
                     `Import mode set to ${next === 'merge' ? 'Merge by CIF' : 'Replace'}`,
                   );
                 }}
-                className="glass-input-pill px-3.5 py-1.5 text-xs font-medium"
-              >
-                <option value="merge">Merge by CIF</option>
-                <option value="replace">Replace</option>
-              </select>
+                options={[
+                  { value: 'merge', label: 'Merge by CIF' },
+                  { value: 'replace', label: 'Replace' },
+                ]}
+                containerClassName="w-44 shrink-0"
+                className="glass-input-pill w-full px-3.5 py-1.5 text-xs font-medium"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-4 glass-subcard p-3.5">
@@ -154,22 +157,24 @@ export function SettingsView({
                   Preferred currency configuration for new merchant onboarding.
                 </p>
               </div>
-              <select
+              <TypeableSelect
                 id="setting-currency"
                 value={preferences.defaultSettlementCurrency}
-                onChange={(e) =>
+                onChange={(val) =>
                   updateField(
                     'defaultSettlementCurrency',
-                    e.target.value as WorkspacePreferences['defaultSettlementCurrency'],
+                    val as WorkspacePreferences['defaultSettlementCurrency'],
                     'Default settlement rail',
                   )
                 }
-                className="glass-input-pill px-3.5 py-1.5 text-xs font-medium"
-              >
-                <option value="DUAL">Dual-Currency (USD + KHR)</option>
-                <option value="USD_ONLY">USD Only</option>
-                <option value="KHR_ONLY">KHR Only</option>
-              </select>
+                options={[
+                  { value: 'DUAL', label: 'Dual-Currency (USD + KHR)' },
+                  { value: 'USD_ONLY', label: 'USD Only' },
+                  { value: 'KHR_ONLY', label: 'KHR Only' },
+                ]}
+                containerClassName="w-56 shrink-0"
+                className="glass-input-pill w-full px-3.5 py-1.5 text-xs font-medium"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-4 glass-subcard p-3.5">
@@ -184,22 +189,24 @@ export function SettingsView({
                   Target response countdown when reopening or assigning tickets.
                 </p>
               </div>
-              <select
+              <TypeableSelect
                 id="setting-sla"
-                value={preferences.slaWarningMinutes}
-                onChange={(e) =>
+                value={String(preferences.slaWarningMinutes)}
+                onChange={(val) =>
                   updateField(
                     'slaWarningMinutes',
-                    Number(e.target.value) as 15 | 30 | 60,
+                    Number(val) as 15 | 30 | 60,
                     '24/7 SLA window',
                   )
                 }
-                className="glass-input-pill px-3.5 py-1.5 text-xs font-medium"
-              >
-                <option value={15}>15 Minutes (P1 Strict)</option>
-                <option value={30}>30 Minutes (Standard)</option>
-                <option value={60}>60 Minutes (Extended)</option>
-              </select>
+                options={[
+                  { value: '15', label: '15 Minutes (P1 Strict)' },
+                  { value: '30', label: '30 Minutes (Standard)' },
+                  { value: '60', label: '60 Minutes (Extended)' },
+                ]}
+                containerClassName="w-52 shrink-0"
+                className="glass-input-pill w-full px-3.5 py-1.5 text-xs font-medium"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-4 glass-subcard p-3.5">
@@ -287,7 +294,7 @@ export function SettingsView({
                     ? 'Changes are synchronized with your Supabase workspace.'
                     : 'Changes are saved locally in your browser workspace.'
                   : isSupabaseConfigured
-                    ? 'Sign in with Google to synchronize portfolio data with Supabase.'
+                    ? 'Sign in with your Supabase account to synchronize portfolio data.'
                     : 'Sign in as local operator to attribute audit trail entries.'}
               </p>
             </div>
@@ -306,7 +313,7 @@ export function SettingsView({
                 type="button"
                 onClick={onSignIn}
                 disabled={authBusy}
-                textOne={authBusy ? 'Signing in...' : 'Sign in with Google'}
+                textOne={authBusy ? 'Signing in...' : 'Sign in'}
                 textTwo="Sync Cloud!"
               />
             )}

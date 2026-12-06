@@ -1,5 +1,4 @@
 import {
-  ChevronDown,
   Filter,
   Search,
   X,
@@ -13,6 +12,7 @@ import type {
   RegisterType,
 } from '../types/merchant';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { TypeableSelect } from './TypeableSelect';
 
 interface MerchantDirectoryProps {
   merchants: Merchant[];
@@ -110,24 +110,22 @@ export function MerchantDirectory({
               Filter by merchant type
             </label>
             <div className="snail-btn-wrap" data-block="true">
-              <select
+              <TypeableSelect
                 id="filter-type"
+                ariaLabel="Filter by merchant type"
                 value={filters.merchantType}
-                onChange={(e) =>
+                onChange={(val) =>
                   onChangeFilters({
                     ...filters,
-                    merchantType: e.target.value as 'ALL' | MerchantType,
+                    merchantType: val as 'ALL' | MerchantType,
                   })
                 }
+                options={[
+                  { value: 'ALL', label: 'All Merchant Types' },
+                  { value: 'In-store', label: 'In-store' },
+                  { value: 'Online', label: 'Online' },
+                ]}
                 className="snail-btn snail-select"
-              >
-                <option value="ALL">All Merchant Types</option>
-                <option value="In-store">In-store</option>
-                <option value="Online">Online</option>
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-                aria-hidden="true"
               />
               <div className="snail-btn-shadow" aria-hidden="true" />
             </div>
@@ -138,25 +136,23 @@ export function MerchantDirectory({
               Filter by onboarding channel
             </label>
             <div className="snail-btn-wrap" data-block="true">
-              <select
+              <TypeableSelect
                 id="filter-reg"
+                ariaLabel="Filter by onboarding channel"
                 value={filters.registerType}
-                onChange={(e) =>
+                onChange={(val) =>
                   onChangeFilters({
                     ...filters,
-                    registerType: e.target.value as 'ALL' | RegisterType,
+                    registerType: val as 'ALL' | RegisterType,
                   })
                 }
+                options={[
+                  { value: 'ALL', label: 'All Onboarding Channels' },
+                  { value: 'MMP', label: 'MMP' },
+                  { value: 'Onsite', label: 'Onsite' },
+                  { value: 'Landing Page', label: 'Landing Page' },
+                ]}
                 className="snail-btn snail-select"
-              >
-                <option value="ALL">All Onboarding Channels</option>
-                <option value="MMP">MMP</option>
-                <option value="Onsite">Onsite</option>
-                <option value="Landing Page">Landing Page</option>
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-                aria-hidden="true"
               />
               <div className="snail-btn-shadow" aria-hidden="true" />
             </div>
@@ -167,24 +163,22 @@ export function MerchantDirectory({
               Filter by verification status
             </label>
             <div className="snail-btn-wrap" data-block="true">
-              <select
+              <TypeableSelect
                 id="filter-namestatus"
+                ariaLabel="Filter by verification status"
                 value={filters.nameStatus}
-                onChange={(e) =>
+                onChange={(val) =>
                   onChangeFilters({
                     ...filters,
-                    nameStatus: e.target.value as 'ALL' | NameStatus,
+                    nameStatus: val as 'ALL' | NameStatus,
                   })
                 }
+                options={[
+                  { value: 'ALL', label: 'All Verification Statuses' },
+                  { value: 'VERIFIED', label: 'VERIFIED' },
+                  { value: 'UNVERIFIED', label: 'UNVERIFIED' },
+                ]}
                 className="snail-btn snail-select"
-              >
-                <option value="ALL">All Verification Statuses</option>
-                <option value="VERIFIED">VERIFIED</option>
-                <option value="UNVERIFIED">UNVERIFIED</option>
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-                aria-hidden="true"
               />
               <div className="snail-btn-shadow" aria-hidden="true" />
             </div>
@@ -195,24 +189,22 @@ export function MerchantDirectory({
               Filter by invite status
             </label>
             <div className="snail-btn-wrap" data-block="true">
-              <select
+              <TypeableSelect
                 id="filter-invitestatus"
+                ariaLabel="Filter by invite status"
                 value={filters.inviteStatus}
-                onChange={(e) =>
+                onChange={(val) =>
                   onChangeFilters({
                     ...filters,
-                    inviteStatus: e.target.value as 'ALL' | InviteStatus,
+                    inviteStatus: val as 'ALL' | InviteStatus,
                   })
                 }
+                options={[
+                  { value: 'ALL', label: 'All Invite Statuses' },
+                  { value: 'Active', label: 'Active' },
+                  { value: 'Pending', label: 'Pending' },
+                ]}
                 className="snail-btn snail-select"
-              >
-                <option value="ALL">All Invite Statuses</option>
-                <option value="Active">Active</option>
-                <option value="Pending">Pending</option>
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-                aria-hidden="true"
               />
               <div className="snail-btn-shadow" aria-hidden="true" />
             </div>

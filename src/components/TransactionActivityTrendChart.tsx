@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent, type PointerEvent } from 'react';
-import { ArrowRight, ChevronDown, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   PaymentRailId,
   SuspiciousAttemptLog,
@@ -16,6 +16,7 @@ import {
   type CustomTransactionAttemptInput,
 } from '../utils/transactionTrendLogic';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { TypeableSelect } from './TypeableSelect';
 
 interface TransactionActivityTrendChartProps {
   points: TransactionActivityPoint[];
@@ -312,24 +313,19 @@ export function TransactionActivityTrendChart({
           <label className="sr-only" htmlFor={`scenario-select-${uid}`}>
             Attempt mockup scenario
           </label>
-          <div className="snail-btn-wrap shrink-0">
-            <select
+          <div className="snail-btn-wrap shrink-0 min-w-[180px]">
+            <TypeableSelect
               id={`scenario-select-${uid}`}
+              ariaLabel="Attempt mockup scenario"
               value={scenario}
-              onChange={(e) =>
-                onChangeScenario(e.target.value as TransactionAttemptScenario)
+              onChange={(val) =>
+                onChangeScenario(val as TransactionAttemptScenario)
               }
+              options={ATTEMPT_SCENARIO_OPTIONS.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
               className="snail-btn snail-select"
-            >
-              {ATTEMPT_SCENARIO_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 z-10"
-              aria-hidden="true"
             />
             <div className="snail-btn-shadow" aria-hidden="true" />
           </div>
@@ -400,18 +396,13 @@ export function TransactionActivityTrendChart({
               >
                 Time Slot
               </label>
-              <select
+              <TypeableSelect
                 id={`slot-${uid}`}
                 value={resolvedSlot}
-                onChange={(e) => setSlotLabel(e.target.value)}
+                onChange={setSlotLabel}
+                options={points.map((pt) => pt.label)}
                 className="glass-input-pill w-full h-9 px-3 text-xs"
-              >
-                {points.map((pt, idx) => (
-                  <option key={`${pt.label}-${idx}`} value={pt.label}>
-                    {pt.label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="col-span-2 sm:col-span-2 lg:col-span-2">
@@ -421,18 +412,14 @@ export function TransactionActivityTrendChart({
               >
                 Merchant
               </label>
-              <select
+              <TypeableSelect
                 id={`merchant-${uid}`}
                 value={merchantName}
-                onChange={(e) => setMerchantName(e.target.value)}
+                onChange={setMerchantName}
+                options={Array.from(new Set(merchantNames))}
+                allowCustom
                 className="glass-input-pill w-full h-9 px-3 text-xs"
-              >
-                {Array.from(new Set(merchantNames)).map((name, idx) => (
-                  <option key={`${name}-${idx}`} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
@@ -442,17 +429,13 @@ export function TransactionActivityTrendChart({
               >
                 Rail
               </label>
-              <select
+              <TypeableSelect
                 id={`rail-${uid}`}
                 value={rail}
-                onChange={(e) => setRail(e.target.value as PaymentRailId)}
+                onChange={(val) => setRail(val as PaymentRailId)}
+                options={['ABA KHQR', 'PayWay API', 'CyberSource', 'MPGS']}
                 className="glass-input-pill w-full h-9 px-3 text-xs"
-              >
-                <option value="ABA KHQR">ABA KHQR</option>
-                <option value="PayWay API">PayWay API</option>
-                <option value="CyberSource">CyberSource</option>
-                <option value="MPGS">MPGS</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -530,18 +513,15 @@ export function TransactionActivityTrendChart({
               >
                 Outcome
               </label>
-              <select
+              <TypeableSelect
                 id={`outcome-${uid}`}
                 value={outcomeInput}
-                onChange={(e) =>
-                  setOutcomeInput(e.target.value as SuspiciousAttemptLog['outcome'])
+                onChange={(val) =>
+                  setOutcomeInput(val as SuspiciousAttemptLog['outcome'])
                 }
+                options={['Blocked', 'Challenged', 'Flagged']}
                 className="glass-input-pill w-full h-9 px-3 text-xs"
-              >
-                <option value="Blocked">Blocked</option>
-                <option value="Challenged">Challenged</option>
-                <option value="Flagged">Flagged</option>
-              </select>
+              />
             </div>
           </div>
 

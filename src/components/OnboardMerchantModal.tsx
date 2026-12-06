@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { HoverSlideButton } from './HoverSlideButton';
+import { TypeableSelect } from './TypeableSelect';
 import type { Merchant, RegisterType } from '../types/merchant';
 import {
   validateNewMerchantInput,
@@ -192,19 +193,19 @@ export function OnboardMerchantModal({
               >
                 Business Category *
               </label>
-              <select
+              <TypeableSelect
                 id="onboard-category"
                 value={form.business_category}
-                onChange={(e) =>
-                  setForm({ ...form, business_category: e.target.value })
-                }
+                onChange={(val) => setForm({ ...form, business_category: val })}
+                options={[
+                  'Food & Drink',
+                  'Beauty & Wellness',
+                  'Retail & E-Commerce',
+                  'Travel & Hospitality',
+                ]}
+                allowCustom
                 className={inputCls}
-              >
-                <option value="Food & Drink">Food &amp; Drink</option>
-                <option value="Beauty & Wellness">Beauty &amp; Wellness</option>
-                <option value="Retail & E-Commerce">Retail &amp; E-Commerce</option>
-                <option value="Travel & Hospitality">Travel &amp; Hospitality</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -214,20 +215,18 @@ export function OnboardMerchantModal({
               >
                 Merchant Type
               </label>
-              <select
+              <TypeableSelect
                 id="onboard-type"
                 value={form.merchant_type}
-                onChange={(e) =>
+                onChange={(val) =>
                   setForm({
                     ...form,
-                    merchant_type: e.target.value as Merchant['merchant_type'],
+                    merchant_type: val as Merchant['merchant_type'],
                   })
                 }
+                options={['In-store', 'Online']}
                 className={inputCls}
-              >
-                <option value="In-store">In-store</option>
-                <option value="Online">Online</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -237,21 +236,18 @@ export function OnboardMerchantModal({
               >
                 Onboarding Channel
               </label>
-              <select
+              <TypeableSelect
                 id="onboard-channel"
                 value={form.register_type}
-                onChange={(e) =>
+                onChange={(val) =>
                   setForm({
                     ...form,
-                    register_type: e.target.value as RegisterType,
+                    register_type: val as RegisterType,
                   })
                 }
+                options={['MMP', 'Onsite', 'Landing Page']}
                 className={inputCls}
-              >
-                <option value="MMP">MMP</option>
-                <option value="Onsite">Onsite</option>
-                <option value="Landing Page">Landing Page</option>
-              </select>
+              />
             </div>
 
             <div>

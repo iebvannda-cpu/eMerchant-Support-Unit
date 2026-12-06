@@ -20,11 +20,8 @@ import {
 
 test('getNextOnboardingStage advances through all 5 pipeline stages cleanly', () => {
   assert.equal(getNextOnboardingStage('Draft'), 'Underwriting Review');
-  assert.equal(
-    getNextOnboardingStage('Underwriting Review'),
-    'Field Inspection',
-  );
-  assert.equal(getNextOnboardingStage('Field Inspection'), 'Agreement Signed');
+  assert.equal(getNextOnboardingStage('Underwriting Review'), 'Inspection');
+  assert.equal(getNextOnboardingStage('Inspection'), 'Agreement Signed');
   assert.equal(getNextOnboardingStage('Agreement Signed'), 'Active Production');
   assert.equal(getNextOnboardingStage('Active Production'), null);
 });
