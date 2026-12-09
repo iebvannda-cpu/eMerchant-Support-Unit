@@ -1,10 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Bell,
   ChevronRight,
+  Clock,
   LogIn,
   LogOut,
   Menu,
   Moon,
   Plus,
+  ShieldAlert,
   Sun,
 } from 'lucide-react';
 import type { WorkspaceUser } from '../contexts/FirebaseContext';
@@ -13,10 +18,20 @@ import type { ThemeMode } from '../utils/themeLogic';
 import { sanitizeHttpUrl } from '../utils/urlSecurity';
 import { LiquidGlassButton } from './LiquidGlassButton';
 
+export interface TopBarNotificationItem {
+  id: string;
+  label: string;
+  count: number;
+  tone: 'danger' | 'warn' | 'info';
+  targetView: WorkspaceView;
+}
+
 interface TopBarProps {
   activeView: WorkspaceView;
+  onSelectView: (view: WorkspaceView) => void;
   onToggleMobileNav: () => void;
   onOpenOnboardModal: () => void;
+  notifications: TopBarNotificationItem[];
   theme: ThemeMode;
   onToggleTheme: () => void;
   user: WorkspaceUser | null;
@@ -26,23 +41,77 @@ interface TopBarProps {
   onSignOut: () => void;
 }
 
-const VIEW_LABELS: Record<WorkspaceView, string> = {
-  portfolio: 'Management Overview',
-  onboarding: 'Onboarding & Inspection',
-  monitoring: 'Volume & Risk Monitoring',
-  support: 'Merchant Support 24/7',
-  projects: 'Project Management',
-  kpi: 'Team KPI Tracker',
-  settlements: 'Settlements & Clearing',
-  users: 'User Management',
-  audit: 'System Audit Trail',
-  settings: 'Setting',
+export const WORKSPACE_VIEW_META: Record<
+  WorkspaceView,
+  { title: string; subtitle: string }
+> = {
+  portfolio: {
+    title: 'Executive Dashboard',
+    subtitle:
+      'Welcome back. Here is your merchant support operational overview.',
+  },
+  users: {
+    title: 'Staff Management',
+    subtitle:
+      'Manage operational staff roles, team assignments, and role-based permissions.',
+  },
+  merchants: {
+    title: 'Merchant Management',
+    subtitle:
+      'Full acquiring merchant portfolio, analytics breakdown, and master directory.',
+  },
+  onboarding: {
+    title: 'Merchant Underwriting',
+    subtitle:
+      '6-section inspection records, KYC underwriting pipeline, and 4-eyes Maker-Checker queue.',
+  },
+  settlements: {
+    title: 'Report & Creation',
+    subtitle: '',
+  },
+  monitoring: {
+    title: 'Suspicious Monitoring',
+    subtitle:
+      'Real-time payment rail activity trends, velocity alerts, and gateway risk controls.',
+  },
+  support: {
+    title: 'Merchant Support 24/7',
+    subtitle:
+      'Multi-channel support ticket intake, live SLA countdown tracking, and resolution queue.',
+  },
+  projects: {
+    title: 'Project Management',
+    subtitle:
+      'Track acquiring initiatives, delivery milestones, dependencies, and risk posture.',
+  },
+  kpi: {
+    title: 'KPI & Performance',
+    subtitle:
+      'Unit scorecards, Target vs Actual KPI attainment, and 5-staff performance trends.',
+  },
+  reports: {
+    title: 'Management Reports',
+    subtitle:
+      'Department workload summaries, SLA compliance matrices, and executive exports.',
+  },
+  audit: {
+    title: 'Audit Logs',
+    subtitle:
+      'Chronological immutable log of merchant edits, approvals, imports, and ops actions.',
+  },
+  settings: {
+    title: 'System Settings',
+    subtitle:
+      'Workspace governance preferences, SLA warning thresholds, and cloud synchronization.',
+  },
 };
 
 export function TopBar({
   activeView,
+  onSelectView,
   onToggleMobileNav,
   onOpenOnboardModal,
+  notifications,
   theme,
   onToggleTheme,
   user,
@@ -51,15 +120,50 @@ export function TopBar({
   onSignIn,
   onSignOut,
 }: TopBarProps) {
-  const currentLabel = VIEW_LABELS[activeView] ?? 'Management Overview';
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [notifOpen]);
+
+  const currentMeta =
+    WORKSPACE_VIEW_META[activeView] ?? WORKSPACE_VIEW_META.portfolio;
   const operatorLabel =
-    user?.displayName || user?.email?.split('@')[0] || 'Operator';
+    user?.displayName || user?.email?.split('@')[0] || 'Deputy Head';
+  const operatorInitials = user
+    ? operatorLabel
+        .split(/[\s._-]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((s) => s[0]?.toUpperCase() ?? '')
+        .join('') || 'OP'
+    : 'DH';
+
+  const totalAttentionCount = notifications.reduce(
+    (sum, item) => sum + item.count,
+    0,
+  );
   const isLight = theme === 'light';
 
   return (
     <header className="sticky top-0 z-30 bg-[var(--bg-topbar)] backdrop-blur-2xl border-b border-[var(--glass-border)]">
-      <div className="max-w-[1440px] mx-auto px-4 lg:px-6 h-16 flex items-center justify-between gap-4">
-        {/* Left: Mobile Sidebar Toggle + Contextual Breadcrumb */}
+      <div className="max-w-[1600px] mx-auto px-4 lg:px-7 h-[72px] flex items-center justify-between gap-4">
+        {/* Left: Mobile Sidebar Toggle + System Name & Breadcrumb */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -70,71 +174,26 @@ export function TopBar({
             <Menu className="w-4 h-4" />
           </button>
 
-          <div className="flex items-center gap-2 text-xs min-w-0">
-            <span className="hidden sm:inline font-medium text-[var(--text-muted)] whitespace-nowrap">
-              Workspace
-            </span>
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => onSelectView('portfolio')}
+              className="text-[13px] sm:text-sm font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap truncate hover:text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b] rounded"
+            >
+              E-Merchant Support Management
+            </button>
             <ChevronRight
-              className="hidden sm:inline w-3.5 h-3.5 text-[var(--text-faint)] shrink-0"
+              className="hidden md:inline w-3.5 h-3.5 text-[var(--text-faint)] shrink-0"
               aria-hidden="true"
             />
-            <h1 className="text-sm font-bold text-[var(--text-primary)] truncate">
-              {currentLabel}
-            </h1>
+            <span className="hidden md:inline text-xs font-medium text-[var(--text-muted)] truncate whitespace-nowrap">
+              {currentMeta.title}
+            </span>
           </div>
         </div>
 
-        {/* Right: Auth, Theme Switch & Primary Action */}
+        {/* Right: Theme Toggle, Notifications, Onboard CTA & Profile */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {authReady && !user && (
-            <LiquidGlassButton
-              size="sm"
-              onClick={onSignIn}
-              disabled={authBusy}
-            >
-              <LogIn className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
-              <span className="hidden sm:inline">
-                {authBusy ? 'Signing in...' : 'Sign in'}
-              </span>
-              <span className="sm:hidden">Sign in</span>
-            </LiquidGlassButton>
-          )}
-
-          {authReady && user && (
-            <div className="snail-btn-wrap shrink-0">
-              <div data-size="sm" className="snail-btn snail-glass-pill">
-                <div className="snail-btn-inner">
-                  {sanitizeHttpUrl(user.photoURL) ? (
-                    <img
-                      src={sanitizeHttpUrl(user.photoURL)!}
-                      alt={operatorLabel}
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-5 h-5 rounded-full bg-[#9be92b]/20 text-[var(--accent-lime-ink)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {operatorLabel.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[140px] truncate">
-                    {operatorLabel}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    disabled={authBusy}
-                    title="Sign out"
-                    aria-label="Sign out"
-                    className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              <div className="snail-btn-shadow" aria-hidden="true" />
-            </div>
-          )}
-
           <LiquidGlassButton
             size="sm"
             dataTestId="theme-toggle-btn"
@@ -156,6 +215,71 @@ export function TopBar({
             )}
           </LiquidGlassButton>
 
+          {/* Interactive Attention Notifications Popover */}
+          <div className="relative" ref={notifRef}>
+            <LiquidGlassButton
+              size="sm"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              ariaLabel={`Notifications (${totalAttentionCount} items requiring attention)`}
+              ariaPressed={notifOpen}
+              title="Notifications"
+            >
+              <Bell className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+              {totalAttentionCount > 0 && (
+                <span className="font-mono tabular-nums text-[11px] font-bold text-[var(--status-red-ink)]">
+                  {totalAttentionCount}
+                </span>
+              )}
+            </LiquidGlassButton>
+
+            {notifOpen && (
+              <div
+                role="dialog"
+                aria-label="Operational notifications"
+                className="absolute right-0 mt-2.5 w-80 max-w-[calc(100vw-2rem)] glass-modal rounded-2xl p-4 z-50"
+              >
+                <div className="flex items-center justify-between pb-2.5 mb-2 border-b border-[var(--border-default)]">
+                  <span className="text-xs font-bold text-[var(--text-primary)]">
+                    Operational Alerts
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
+                    {totalAttentionCount} open
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {notifications.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectView(item.targetView);
+                        setNotifOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl hover:bg-[var(--hover-row)] text-left transition-colors"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        {item.tone === 'danger' ? (
+                          <ShieldAlert className="w-3.5 h-3.5 text-[var(--status-red-ink)] shrink-0" />
+                        ) : item.tone === 'warn' ? (
+                          <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent-amber-ink)] shrink-0" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)] shrink-0" />
+                        )}
+                        <span className="text-xs text-[var(--text-secondary)] truncate">
+                          {item.label}
+                        </span>
+                      </span>
+                      <strong className="text-xs font-mono tabular-nums text-[var(--text-primary)] shrink-0">
+                        {item.count}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           <LiquidGlassButton
             size="sm"
             accent="lime"
@@ -165,6 +289,54 @@ export function TopBar({
             <span className="sm:hidden">Add</span>
             <span className="hidden sm:inline">Onboard Merchant</span>
           </LiquidGlassButton>
+
+          {/* Operator Profile / Auth Capsule */}
+          <div className="snail-btn-wrap shrink-0">
+            <div data-size="sm" className="snail-btn snail-glass-pill">
+              <div className="snail-btn-inner">
+                {user && sanitizeHttpUrl(user.photoURL) ? (
+                  <img
+                    src={sanitizeHttpUrl(user.photoURL)!}
+                    alt={operatorLabel}
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-sky-500/20 text-[var(--accent-cyan-ink)] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                    {operatorInitials}
+                  </span>
+                )}
+                <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[120px] truncate">
+                  {operatorLabel}
+                </span>
+                {authReady &&
+                  (user ? (
+                    <button
+                      type="button"
+                      onClick={onSignOut}
+                      disabled={authBusy}
+                      title="Sign out"
+                      aria-label="Sign out"
+                      className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onSignIn}
+                      disabled={authBusy}
+                      title="Sign in"
+                      aria-label="Sign in"
+                      className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+              </div>
+            </div>
+            <div className="snail-btn-shadow" aria-hidden="true" />
+          </div>
         </div>
       </div>
     </header>

@@ -1,6 +1,7 @@
 import {
-  Activity,
+  BarChart3,
   ClipboardCheck,
+  FileSpreadsheet,
   FolderKanban,
   Headphones,
   History,
@@ -8,6 +9,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
   Trophy,
   Users,
   X,
@@ -20,39 +24,69 @@ interface SidebarNavProps {
   onSelectView: (view: WorkspaceView) => void;
   pendingCount: number;
   openTicketCount: number;
+  suspiciousCount: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
-export const WORKSPACE_NAV_ITEMS: Array<{
+export interface NavItemConfig {
   id: WorkspaceView;
   label: string;
   icon: typeof LayoutDashboard;
-}> = [
-  { id: 'portfolio', label: 'Overview', icon: LayoutDashboard },
-  { id: 'onboarding', label: 'Onboarding', icon: ClipboardCheck },
-  { id: 'monitoring', label: 'Volume & Risk', icon: Activity },
-  { id: 'support', label: 'Support 24/7', icon: Headphones },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'kpi', label: 'Team KPI', icon: Trophy },
+}
+
+export interface NavGroupConfig {
+  label: string;
+  items: NavItemConfig[];
+}
+
+export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
+  {
+    label: 'MAIN MENU',
+    items: [
+      { id: 'portfolio', label: 'Executive Dashboard', icon: LayoutDashboard },
+      { id: 'users', label: 'Staff Management', icon: Users },
+      { id: 'merchants', label: 'Merchant Management', icon: Store },
+    ],
+  },
+  {
+    label: 'DEPARTMENTS',
+    items: [
+      { id: 'onboarding', label: 'Merchant Underwriting', icon: ClipboardCheck },
+      { id: 'settlements', label: 'Report & Creation', icon: FileSpreadsheet },
+      { id: 'monitoring', label: 'Suspicious Monitoring', icon: ShieldAlert },
+      { id: 'support', label: 'Merchant Support 24/7', icon: Headphones },
+      { id: 'projects', label: 'Project Management', icon: FolderKanban },
+    ],
+  },
+  {
+    label: 'PERFORMANCE',
+    items: [
+      { id: 'kpi', label: 'KPI & Performance', icon: Trophy },
+      { id: 'reports', label: 'Management Reports', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'SYSTEM',
+    items: [
+      { id: 'audit', label: 'Audit Logs', icon: History },
+      { id: 'settings', label: 'System Settings', icon: Settings },
+    ],
+  },
 ];
 
-export const WORKSPACE_UTILITY_ITEMS: Array<{
-  id: WorkspaceView;
-  label: string;
-  icon: typeof History;
-}> = [
-  { id: 'users', label: 'User Management', icon: Users },
-  { id: 'audit', label: 'Audit Trail', icon: History },
-];
+export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = SIDEBAR_NAV_GROUPS.flatMap(
+  (group) => group.items,
+);
 
 export function SidebarNav({
   activeView,
   onSelectView,
   pendingCount,
   openTicketCount,
+  suspiciousCount,
   collapsed,
   onToggleCollapse,
   mobileOpen,
@@ -61,6 +95,13 @@ export function SidebarNav({
   const handleSelect = (view: WorkspaceView) => {
     onSelectView(view);
     onCloseMobile();
+  };
+
+  const getBadgeCount = (id: WorkspaceView): number => {
+    if (id === 'onboarding') return pendingCount;
+    if (id === 'support') return openTicketCount;
+    if (id === 'monitoring') return suspiciousCount;
+    return 0;
   };
 
   return (
@@ -81,18 +122,18 @@ export function SidebarNav({
         } ${collapsed ? 'w-[252px] lg:w-[76px]' : 'w-[252px]'}`}
       >
         <div className="flex flex-col min-h-0 flex-1">
-          {/* Brand Row aligned to TopBar h-16 */}
-          <div className="h-16 px-4 border-b border-[var(--border-default)] flex items-center justify-between gap-2 shrink-0">
+          {/* Brand Row aligned to TopBar */}
+          <div className="h-[72px] px-4 border-b border-[var(--border-default)] flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => handleSelect('portfolio')}
-              aria-label="eMerchant Home"
-              className="flex items-center gap-2.5 text-left whitespace-nowrap min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b] rounded-lg"
+              aria-label="E-Merchant Support Management System Home"
+              className="flex items-center gap-3 text-left min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b] rounded-xl"
             >
-              <span className="w-8 h-8 rounded-full bg-[#9be92b] flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#173b67] to-[#0f2544] dark:from-[#9be92b] dark:to-[#65a30d] text-white dark:text-[#0b0c0e] shadow-sm flex items-center justify-center shrink-0 transition-transform duration-200 hover:scale-105">
                 <svg
                   viewBox="0 0 24 24"
-                  className="w-4 h-4 text-[#0b0c0e]"
+                  className="w-5 h-5"
                   fill="currentColor"
                   aria-hidden="true"
                 >
@@ -100,9 +141,14 @@ export function SidebarNav({
                 </svg>
               </span>
               {!collapsed && (
-                <span className="text-lg font-extrabold tracking-tight text-[var(--text-primary)] truncate">
-                  eMerchant
-                </span>
+                <div className="min-w-0">
+                  <strong className="block text-[13px] font-extrabold tracking-[0.03em] text-[var(--text-primary)] leading-tight truncate">
+                    E-MERCHANT SUPPORT
+                  </strong>
+                  <small className="block text-[11px] font-medium text-[var(--text-muted)] leading-tight mt-0.5 truncate">
+                    Management System
+                  </small>
+                </div>
               )}
             </button>
 
@@ -110,141 +156,99 @@ export function SidebarNav({
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation menu"
-              className="lg:hidden glass-capsule-btn p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="lg:hidden glass-capsule-btn p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Primary 6-Section Navigation */}
+          {/* 4-Group Navigation Structure */}
           <nav
             aria-label="Workspace navigation"
             className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
           >
-            <div className="space-y-1.5">
-              {!collapsed && (
-                <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider uppercase text-[var(--text-muted)]">
-                  Operations
-                </p>
-              )}
-              {WORKSPACE_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeView === item.id;
-                const badgeValue =
-                  item.id === 'onboarding'
-                    ? pendingCount
-                    : item.id === 'support'
-                      ? openTicketCount
-                      : 0;
+            {SIDEBAR_NAV_GROUPS.map((group, groupIdx) => (
+              <div
+                key={group.label}
+                className={
+                  groupIdx > 0
+                    ? 'pt-3.5 border-t border-[var(--border-default)] space-y-1.5'
+                    : 'space-y-1.5'
+                }
+              >
+                {!collapsed && (
+                  <p className="px-2.5 pb-1 text-[10px] font-extrabold tracking-[0.11em] text-[var(--text-muted)]">
+                    {group.label}
+                  </p>
+                )}
 
-                return (
-                  <LiquidGlassButton
-                    key={item.id}
-                    variant="nav"
-                    size={collapsed ? 'nav-collapsed' : 'nav'}
-                    block={!collapsed}
-                    active={isActive}
-                    onClick={() => handleSelect(item.id)}
-                    ariaCurrent={isActive ? 'page' : undefined}
-                    ariaLabel={collapsed ? item.label : undefined}
-                    title={collapsed ? item.label : undefined}
-                    wrapClassName={collapsed ? 'mx-auto' : undefined}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-[var(--accent-lime-ink)]' : 'text-current'
-                        }`}
-                      />
-                      {!collapsed && (
-                        <span className="truncate whitespace-nowrap">
-                          {item.label}
-                        </span>
-                      )}
-                    </span>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeView === item.id;
+                  const badgeValue = getBadgeCount(item.id);
 
-                    {!collapsed && badgeValue > 0 && (
-                      <span
-                        className={`glass-badge tabular-nums text-[10px] px-2 py-0.5 ${
-                          item.id === 'onboarding'
-                            ? 'bg-amber-500/15 text-[var(--accent-amber-ink)] border-amber-400/35'
-                            : 'bg-sky-500/15 text-[var(--accent-cyan-ink)] border-sky-400/35'
-                        }`}
-                      >
-                        <span className="glass-dot" aria-hidden="true" />
-                        <span>{badgeValue}</span>
+                  return (
+                    <LiquidGlassButton
+                      key={item.id}
+                      variant="nav"
+                      size={collapsed ? 'nav-collapsed' : 'nav'}
+                      block={!collapsed}
+                      active={isActive}
+                      onClick={() => handleSelect(item.id)}
+                      ariaCurrent={isActive ? 'page' : undefined}
+                      ariaLabel={collapsed ? item.label : undefined}
+                      title={collapsed ? item.label : undefined}
+                      wrapClassName={collapsed ? 'mx-auto' : undefined}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive
+                              ? 'text-[var(--accent-lime-ink)]'
+                              : 'text-current'
+                          }`}
+                        />
+                        {!collapsed && (
+                          <span className="truncate whitespace-nowrap text-[12.5px]">
+                            {item.label}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </LiquidGlassButton>
-                );
-              })}
-            </div>
 
-            <div className="pt-3 border-t border-[var(--border-default)] space-y-1.5">
-              {!collapsed && (
-                <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider uppercase text-[var(--text-muted)]">
-                  Controls
-                </p>
-              )}
-              {WORKSPACE_UTILITY_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeView === item.id;
-                return (
-                  <LiquidGlassButton
-                    key={item.id}
-                    variant="nav"
-                    size={collapsed ? 'nav-collapsed' : 'nav'}
-                    block={!collapsed}
-                    active={isActive}
-                    onClick={() => handleSelect(item.id)}
-                    ariaCurrent={isActive ? 'page' : undefined}
-                    ariaLabel={collapsed ? item.label : undefined}
-                    title={collapsed ? item.label : undefined}
-                    wrapClassName={collapsed ? 'mx-auto' : undefined}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-[var(--accent-lime-ink)]' : 'text-current'
-                        }`}
-                      />
-                      {!collapsed && (
-                        <span className="truncate whitespace-nowrap">
-                          {item.label}
+                      {!collapsed && badgeValue > 0 && (
+                        <span
+                          className={`font-mono tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            item.id === 'monitoring'
+                              ? 'bg-rose-500/15 text-[var(--status-red-ink)]'
+                              : item.id === 'onboarding'
+                                ? 'bg-amber-500/15 text-[var(--accent-amber-ink)]'
+                                : 'bg-sky-500/15 text-[var(--accent-cyan-ink)]'
+                          }`}
+                        >
+                          {badgeValue}
                         </span>
                       )}
-                    </span>
-                  </LiquidGlassButton>
-                );
-              })}
-            </div>
+                    </LiquidGlassButton>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
 
-        {/* Sidebar Footer: Setting & Collapse Control */}
-        <div className="p-3 border-t border-[var(--border-default)] space-y-2 shrink-0">
-          <LiquidGlassButton
-            variant="nav"
-            size={collapsed ? 'nav-collapsed' : 'nav'}
-            block={!collapsed}
-            active={activeView === 'settings'}
-            onClick={() => handleSelect('settings')}
-            ariaCurrent={activeView === 'settings' ? 'page' : undefined}
-            ariaLabel="Setting"
-            title={collapsed ? 'Setting' : undefined}
-            wrapClassName={collapsed ? 'mx-auto' : undefined}
-          >
-            <span className="flex items-center gap-2.5 min-w-0">
-              <Settings
-                className={`w-4 h-4 shrink-0 ${
-                  activeView === 'settings'
-                    ? 'text-[var(--accent-lime-ink)]'
-                    : 'text-current'
-                }`}
-              />
-              {!collapsed && <span className="truncate">Setting</span>}
-            </span>
-          </LiquidGlassButton>
+        {/* Sidebar Footer: Secure Access Card + Collapse Toggle */}
+        <div className="p-3 border-t border-[var(--border-default)] space-y-2.5 shrink-0">
+          {!collapsed && (
+            <div className="glass-subcard p-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
+                <ShieldCheck className="w-4 h-4 text-[var(--accent-lime-ink)] shrink-0" />
+                <span>Secure Access</span>
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed">
+                Role-based permissions enabled
+              </p>
+            </div>
+          )}
 
           <LiquidGlassButton
             variant="nav"

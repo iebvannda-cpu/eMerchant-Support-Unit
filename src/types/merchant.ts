@@ -101,15 +101,23 @@ export interface AuditLogEntry {
 
 export type WorkspaceView =
   | 'portfolio'
+  | 'merchants'
   | 'onboarding'
   | 'monitoring'
   | 'support'
   | 'projects'
   | 'kpi'
+  | 'reports'
   | 'settlements'
   | 'users'
   | 'audit'
   | 'settings';
+
+export type ExecutivePeriod =
+  | 'This Month'
+  | 'Today'
+  | 'This Week'
+  | 'This Quarter';
 
 export type OnboardingStage =
   | 'Draft'

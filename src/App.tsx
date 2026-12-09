@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
-  ArrowLeftRight,
   CheckCircle2,
-  Headphones,
+  Download,
   RefreshCw,
-  Trophy,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { AnalyticsCharts } from './components/AnalyticsCharts';
 import { AuditTrailView } from './components/AuditTrailView';
 import { BottomActionRibbon } from './components/BottomActionRibbon';
+import { ExecutiveDashboardView } from './components/ExecutiveDashboardView';
 import { KpiCards } from './components/KpiCards';
+import { LiquidGlassButton } from './components/LiquidGlassButton';
+import { ManagementReportsView } from './components/ManagementReportsView';
 import { MerchantDirectory } from './components/MerchantDirectory';
 import { MerchantDrawer } from './components/MerchantDrawer';
 import { OnboardMerchantModal } from './components/OnboardMerchantModal';
@@ -23,13 +23,15 @@ import {
   SettingsView,
   type WorkspacePreferences,
 } from './components/SettingsView';
-import { SettlementView } from './components/SettlementView';
 import { SidebarNav } from './components/SidebarNav';
 import { SupabaseAuthModal } from './components/SupabaseAuthModal';
 import { SupportCenterView } from './components/SupportCenterView';
 import { TeamKpiTrackerView } from './components/TeamKpiTrackerView';
-import { TopBar } from './components/TopBar';
-import { TransactionActivityTrendChart } from './components/TransactionActivityTrendChart';
+import {
+  TopBar,
+  WORKSPACE_VIEW_META,
+  type TopBarNotificationItem,
+} from './components/TopBar';
 import { UserManagementView } from './components/UserManagementView';
 import { VolumeRiskView } from './components/VolumeRiskView';
 import { useFirebaseAuth } from './contexts/FirebaseContext';
@@ -70,6 +72,7 @@ import {
 import { SEED_SUPPORT_KEY_TICKETS } from './data/supportHierarchy';
 import type {
   AuditLogEntry,
+  ExecutivePeriod,
   MakerCheckerChange,
   MakerCheckerRequest,
   MakerCheckerRequestType,
@@ -114,6 +117,7 @@ import {
   computeOpsExecutiveSummary,
   getNextOnboardingStage,
 } from './utils/operationsLogic';
+import { evaluateSupportTicketSla } from './utils/supportKeyLogic';
 import {
   resolveInitialTheme,
   THEME_STORAGE_KEY,
@@ -209,6 +213,8 @@ export default function App() {
   const rails = SEED_PAYMENT_RAILS;
 
   const [activeView, setActiveView] = useState<WorkspaceView>('portfolio');
+  const [executivePeriod, setExecutivePeriod] =
+    useState<ExecutivePeriod>('This Month');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [filters, setFilters] = useState<MerchantFilters>(DEFAULT_FILTERS);
@@ -432,6 +438,11 @@ export default function App() {
     [requests],
   );
 
+  const unacknowledgedAlertCount = useMemo(
+    () => alerts.filter((a) => !a.acknowledged).length,
+    [alerts],
+  );
+
   const opsSummary = useMemo(
     () =>
       computeOpsExecutiveSummary({
@@ -444,6 +455,49 @@ export default function App() {
       }),
     [rails, projects, tickets, kpiUnits, keyTickets, slaPulseTick],
   );
+
+  const topBarNotifications = useMemo<TopBarNotificationItem[]>(() => {
+    const now = new Date();
+    const slaBreaches = keyTickets.filter(
+      (t) => evaluateSupportTicketSla(t, now).status === 'Overdue',
+    ).length;
+    return [
+      {
+        id: 'notif-alerts',
+        label: 'Unacknowledged suspicious alerts',
+        count: unacknowledgedAlertCount,
+        tone: 'danger',
+        targetView: 'monitoring',
+      },
+      {
+        id: 'notif-sla',
+        label: 'Overdue 24/7 support SLA breaches',
+        count: slaBreaches,
+        tone: 'danger',
+        targetView: 'support',
+      },
+      {
+        id: 'notif-mc',
+        label: 'Pending Maker-Checker approvals',
+        count: pendingRequestCount,
+        tone: 'warn',
+        targetView: 'onboarding',
+      },
+      {
+        id: 'notif-projects',
+        label: 'At-risk project milestones',
+        count: opsSummary.atRiskProjects,
+        tone: 'info',
+        targetView: 'projects',
+      },
+    ];
+  }, [
+    keyTickets,
+    unacknowledgedAlertCount,
+    pendingRequestCount,
+    opsSummary.atRiskProjects,
+    slaPulseTick,
+  ]);
 
   const mergedTrendData = useMemo(() => {
     const basePoints = buildTransactionTrendDataset(
@@ -751,7 +805,7 @@ export default function App() {
       runCloudSync(upsertMerchantInSupabase(created));
       runCloudSync(upsertOnboardingItemInSupabase(newOnboardingItem));
     }
-    setActiveView('portfolio');
+    setActiveView('merchants');
     appendAuditLog(
       'Onboarded Merchant',
       `${created.merchant_name_en} (CIF ${created.cif})`,
@@ -1228,7 +1282,7 @@ export default function App() {
           upsertMerchantsInSupabase(nextMerchants, importMode === 'replace'),
         );
       }
-      setActiveView('portfolio');
+      setActiveView('merchants');
       appendAuditLog(
         'Imported Excel/CSV',
         `${normalized.length} Merchant Row(s)`,
@@ -1320,6 +1374,9 @@ export default function App() {
     );
   }
 
+  const activeViewMeta =
+    WORKSPACE_VIEW_META[activeView] ?? WORKSPACE_VIEW_META.portfolio;
+
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       <SidebarNav
@@ -1327,6 +1384,7 @@ export default function App() {
         onSelectView={setActiveView}
         pendingCount={pendingRequestCount}
         openTicketCount={opsSummary.openTickets}
+        suspiciousCount={unacknowledgedAlertCount}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileNavOpen}
@@ -1336,8 +1394,10 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         <TopBar
           activeView={activeView}
+          onSelectView={setActiveView}
           onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
           onOpenOnboardModal={() => setOnboardModalOpen(true)}
+          notifications={topBarNotifications}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           user={user}
@@ -1347,228 +1407,218 @@ export default function App() {
           onSignOut={() => void handleSignOut()}
         />
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 lg:px-6 py-5 space-y-4">
-        {activeView === 'portfolio' && (
-          <>
-            <AnalyticsCharts
-              merchants={filteredMerchants}
-              onboardingData={onboardingChartData}
-              filters={filters}
+        <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 lg:px-7 py-6 space-y-5">
+          {/* Unified Page Heading matching structured workspace layout */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3.5">
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-[26px] font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
+                {activeViewMeta.title}
+              </h1>
+              {activeViewMeta.subtitle && (
+                <p className="text-xs sm:text-[13px] text-[var(--text-muted)] mt-1">
+                  {activeViewMeta.subtitle}
+                </p>
+              )}
+            </div>
+
+            {(activeView === 'portfolio' || activeView === 'reports') && (
+              <div className="flex items-center gap-2.5 shrink-0">
+                <label className="sr-only" htmlFor="executive-period-select">
+                  Reporting period
+                </label>
+                <select
+                  id="executive-period-select"
+                  value={executivePeriod}
+                  onChange={(e) =>
+                    setExecutivePeriod(e.target.value as ExecutivePeriod)
+                  }
+                  className="glass-input-pill px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  <option value="This Month">This Month</option>
+                  <option value="Today">Today</option>
+                  <option value="This Week">This Week</option>
+                  <option value="This Quarter">This Quarter</option>
+                </select>
+                <LiquidGlassButton
+                  size="sm"
+                  onClick={() => window.print()}
+                  title="Print or export current overview"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
+                  <span>Export</span>
+                </LiquidGlassButton>
+              </div>
+            )}
+          </div>
+
+          {activeView === 'portfolio' && (
+            <ExecutiveDashboardView
+              period={executivePeriod}
+              merchants={merchants}
+              onboardingPipeline={onboardingPipeline}
+              requests={requests}
+              alerts={alerts}
+              keyTickets={keyTickets}
+              projects={projects}
+              kpiUnits={kpiUnits}
+              slaCompliancePct={opsSummary.slaCompliancePct}
               theme={theme}
-              onToggleRegisterType={handleToggleRegisterType}
-              onToggleCategory={handleToggleCategory}
-              onToggleMerchantType={handleToggleMerchantType}
-              onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
+              onSelectView={setActiveView}
             />
-            <KpiCards kpis={kpis} snapshot={portfolioSnapshot} />
+          )}
 
-            {/* Executive Operations Control Strip */}
-            <section
-              aria-label="Operations control executive metrics"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveView('monitoring')}
-                className="text-left glass-card-interactive p-4 min-w-0"
-              >
-                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span>Monthly Volume</span>
-                  <Activity className="w-4 h-4 text-[var(--accent-cyan-ink)] shrink-0" />
-                </div>
-                <p className="text-2xl font-extrabold text-[var(--text-primary)] tabular-nums mt-1.5">
-                  {opsSummary.monthlyVolumeFormatted}
-                </p>
-                <span className="glass-badge max-w-full bg-sky-500/12 text-[var(--accent-cyan-ink)] border-sky-400/30 mt-2">
-                  <span className="glass-dot" aria-hidden="true" />
-                  <span className="truncate">4 acquiring rails active →</span>
-                </span>
-              </button>
+          {activeView === 'merchants' && (
+            <div className="space-y-4">
+              <AnalyticsCharts
+                merchants={filteredMerchants}
+                onboardingData={onboardingChartData}
+                filters={filters}
+                theme={theme}
+                onToggleRegisterType={handleToggleRegisterType}
+                onToggleCategory={handleToggleCategory}
+                onToggleMerchantType={handleToggleMerchantType}
+                onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
+              />
+              <KpiCards kpis={kpis} snapshot={portfolioSnapshot} />
+              <MerchantDirectory
+                merchants={filteredMerchants}
+                totalCount={merchants.length}
+                filters={filters}
+                onChangeFilters={setFilters}
+                onResetFilters={handleResetFilters}
+                onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
+                selectedMerchantId={selectedMerchantId}
+              />
+            </div>
+          )}
 
-              <button
-                type="button"
-                onClick={() => setActiveView('monitoring')}
-                className="text-left glass-card-interactive p-4 min-w-0"
-              >
-                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span>Monthly Transaction</span>
-                  <ArrowLeftRight className="w-4 h-4 text-[var(--accent-amber-ink)] shrink-0" />
-                </div>
-                <p className="text-2xl font-extrabold text-[var(--text-primary)] tabular-nums mt-1.5">
-                  {opsSummary.monthlyTxCount.toLocaleString()}
-                </p>
-                <span className="glass-badge max-w-full bg-amber-500/12 text-[var(--accent-amber-ink)] border-amber-400/30 mt-2">
-                  <span className="glass-dot" aria-hidden="true" />
-                  <span className="truncate">{opsSummary.weightedApprovalRate}% auth across 4 rails →</span>
-                </span>
-              </button>
+          {activeView === 'onboarding' && (
+            <OnboardingPipelineView
+              pipeline={onboardingPipeline}
+              merchants={merchants}
+              requests={requests}
+              staffName={currentActor}
+              onAdvanceStage={handleAdvanceOnboardingStage}
+              onUpdateRisk={handleUpdateOnboardingRisk}
+              onSaveInspectionRecord={handleSaveOnboardingInspection}
+              onDecision={handleDecision}
+              onInspectMerchant={handleInspectMerchant}
+              onNotify={setToastMessage}
+            />
+          )}
 
-              <button
-                type="button"
-                onClick={() => setActiveView('support')}
-                className="text-left glass-card-interactive p-4 min-w-0"
-              >
-                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span>24/7 SLA %</span>
-                  <Headphones className="w-4 h-4 text-[var(--accent-pink-ink)] shrink-0" />
-                </div>
-                <p className="text-2xl font-extrabold text-[var(--text-primary)] tabular-nums mt-1.5">
-                  {opsSummary.slaCompliancePct}%
-                </p>
-                <span className="glass-badge max-w-full bg-pink-500/12 text-[var(--accent-pink-ink)] border-pink-400/30 mt-2">
-                  <span className="glass-dot" aria-hidden="true" />
-                  <span className="truncate">{opsSummary.openTickets} open queue item(s) →</span>
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveView('kpi')}
-                className="text-left glass-card-interactive p-4 min-w-0"
-              >
-                <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                  <span>Team KPI Score</span>
-                  <Trophy className="w-4 h-4 text-[var(--accent-lime-ink)] shrink-0" />
-                </div>
-                <p className="text-2xl font-extrabold text-[var(--accent-lime-ink)] tabular-nums mt-1.5">
-                  {opsSummary.avgTeamKpiScore}%
-                </p>
-                <span className="glass-badge max-w-full bg-lime-500/12 text-[var(--accent-lime-ink)] border-lime-500/30 mt-2">
-                  <span className="glass-dot" aria-hidden="true" />
-                  <span className="truncate">5 sub-units (capped scoring) →</span>
-                </span>
-              </button>
-            </section>
-            <TransactionActivityTrendChart
-              points={transactionTrendPoints}
+          {activeView === 'monitoring' && (
+            <VolumeRiskView
+              rails={rails}
+              alerts={alerts}
+              merchants={merchants}
+              trendPoints={transactionTrendPoints}
               attemptLogs={attemptMockupLogs}
-              timeframe={trendTimeframe}
-              scenario={trendScenario}
+              trendTimeframe={trendTimeframe}
+              trendScenario={trendScenario}
+              customInputCount={customTrendInputs.length}
               theme={theme}
-              compact
-              onChangeTimeframe={setTrendTimeframe}
-              onChangeScenario={setTrendScenario}
-              onRegenerateMockup={handleRegenerateTrendMockup}
-              onOpenMonitoring={() => setActiveView('monitoring')}
+              requireMakerCheckerForFreeze={preferences.requireMakerCheckerForFreeze}
+              onChangeTrendTimeframe={setTrendTimeframe}
+              onChangeTrendScenario={setTrendScenario}
+              onRegenerateTrendMockup={handleRegenerateTrendMockup}
+              onAddCustomInput={handleAddCustomTrendInput}
+              onClearCustomInputs={handleClearCustomTrendInputs}
+              onToggleGatewayFreeze={handleToggleGatewayFreeze}
+              onAcknowledgeAlert={handleAcknowledgeAlert}
+              onInspectMerchant={(m) => setSelectedMerchantId(m.id)}
             />
-            <MerchantDirectory
-              merchants={filteredMerchants}
-              totalCount={merchants.length}
-              filters={filters}
-              onChangeFilters={setFilters}
-              onResetFilters={handleResetFilters}
-              onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
-              selectedMerchantId={selectedMerchantId}
+          )}
+
+          {activeView === 'support' && (
+            <SupportCenterView
+              keyTickets={keyTickets}
+              merchants={merchants}
+              staffName={currentActor}
+              onSaveKeyTicket={handleSaveKeyTicket}
+              onImportKeyTickets={handleImportKeyTickets}
+              onDeleteKeyTicket={handleDeleteKeyTicket}
+              onInspectMerchant={handleInspectMerchant}
+              onNotify={setToastMessage}
             />
-          </>
-        )}
+          )}
 
-        {activeView === 'onboarding' && (
-          <OnboardingPipelineView
-            pipeline={onboardingPipeline}
-            merchants={merchants}
-            requests={requests}
-            staffName={currentActor}
-            onAdvanceStage={handleAdvanceOnboardingStage}
-            onUpdateRisk={handleUpdateOnboardingRisk}
-            onSaveInspectionRecord={handleSaveOnboardingInspection}
-            onDecision={handleDecision}
-            onInspectMerchant={handleInspectMerchant}
-            onNotify={setToastMessage}
-          />
-        )}
+          {activeView === 'projects' && (
+            <ProjectManagementView
+              projects={projects}
+              onCycleStatus={handleCycleProjectStatus}
+              onAdvanceProgress={handleAdvanceProjectProgress}
+            />
+          )}
 
-        {activeView === 'monitoring' && (
-          <VolumeRiskView
-            rails={rails}
-            alerts={alerts}
-            merchants={merchants}
-            trendPoints={transactionTrendPoints}
-            attemptLogs={attemptMockupLogs}
-            trendTimeframe={trendTimeframe}
-            trendScenario={trendScenario}
-            customInputCount={customTrendInputs.length}
-            theme={theme}
-            requireMakerCheckerForFreeze={preferences.requireMakerCheckerForFreeze}
-            onChangeTrendTimeframe={setTrendTimeframe}
-            onChangeTrendScenario={setTrendScenario}
-            onRegenerateTrendMockup={handleRegenerateTrendMockup}
-            onAddCustomInput={handleAddCustomTrendInput}
-            onClearCustomInputs={handleClearCustomTrendInputs}
-            onToggleGatewayFreeze={handleToggleGatewayFreeze}
-            onAcknowledgeAlert={handleAcknowledgeAlert}
-            onInspectMerchant={(m) => setSelectedMerchantId(m.id)}
-          />
-        )}
+          {activeView === 'kpi' && (
+            <TeamKpiTrackerView
+              units={kpiUnits}
+              keyTickets={keyTickets}
+              theme={theme}
+              onAdjustPoints={handleAdjustKpiPoints}
+            />
+          )}
 
-        {activeView === 'support' && (
-          <SupportCenterView
-            keyTickets={keyTickets}
-            merchants={merchants}
-            staffName={currentActor}
-            onSaveKeyTicket={handleSaveKeyTicket}
-            onImportKeyTickets={handleImportKeyTickets}
-            onDeleteKeyTicket={handleDeleteKeyTicket}
-            onInspectMerchant={handleInspectMerchant}
-            onNotify={setToastMessage}
-          />
-        )}
+          {activeView === 'reports' && (
+            <ManagementReportsView
+              period={executivePeriod}
+              merchants={merchants}
+              onboardingPipeline={onboardingPipeline}
+              alerts={alerts}
+              keyTickets={keyTickets}
+              projects={projects}
+              kpiUnits={kpiUnits}
+              monthlyVolumeFormatted={opsSummary.monthlyVolumeFormatted}
+              monthlyTxCount={opsSummary.monthlyTxCount}
+              weightedApprovalRate={opsSummary.weightedApprovalRate}
+              slaCompliancePct={opsSummary.slaCompliancePct}
+              trendPoints={transactionTrendPoints}
+              attemptLogs={attemptMockupLogs}
+              trendTimeframe={trendTimeframe}
+              trendScenario={trendScenario}
+              theme={theme}
+              onChangeTrendTimeframe={setTrendTimeframe}
+              onChangeTrendScenario={setTrendScenario}
+              onRegenerateTrendMockup={handleRegenerateTrendMockup}
+              onExportCsv={handleExportCsv}
+              onExportExcel={handleExportExcel}
+              onSelectView={setActiveView}
+            />
+          )}
 
-        {activeView === 'projects' && (
-          <ProjectManagementView
-            projects={projects}
-            onCycleStatus={handleCycleProjectStatus}
-            onAdvanceProgress={handleAdvanceProjectProgress}
-          />
-        )}
+          {activeView === 'users' && (
+            <UserManagementView onNotify={setToastMessage} />
+          )}
 
-        {activeView === 'kpi' && (
-          <TeamKpiTrackerView
-            units={kpiUnits}
-            onAdjustPoints={handleAdjustKpiPoints}
-          />
-        )}
+          {activeView === 'audit' && <AuditTrailView logs={auditLogs} />}
 
-        {activeView === 'settlements' && (
-          <SettlementView
-            merchants={merchants}
-            onSelectMerchant={(m) => setSelectedMerchantId(m.id)}
-            onNotify={setToastMessage}
-          />
-        )}
-
-        {activeView === 'users' && (
-          <UserManagementView onNotify={setToastMessage} />
-        )}
-
-        {activeView === 'audit' && <AuditTrailView logs={auditLogs} />}
-
-        {activeView === 'settings' && (
-          <SettingsView
-            preferences={preferences}
-            onUpdatePreferences={(next) => {
-              setPreferences(next);
-              if (isSupabaseConfigured && user) {
-                runCloudSync(saveWorkspacePreferencesInSupabase(next));
-              }
-            }}
-            theme={theme}
-            onToggleTheme={handleToggleTheme}
-            importMode={importMode}
-            onChangeImportMode={setImportMode}
-            onDownloadTemplate={handleDownloadTemplate}
-            onExportCsv={handleExportCsv}
-            onResetWorkspaceData={handleResetWorkspaceData}
-            user={user}
-            authBusy={authBusy}
-            onSignIn={() => void handleSignIn()}
-            onSignOut={() => void handleSignOut()}
-            onNotify={setToastMessage}
-          />
-        )}
+          {activeView === 'settings' && (
+            <SettingsView
+              preferences={preferences}
+              onUpdatePreferences={(next) => {
+                setPreferences(next);
+                if (isSupabaseConfigured && user) {
+                  runCloudSync(saveWorkspacePreferencesInSupabase(next));
+                }
+              }}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              importMode={importMode}
+              onChangeImportMode={setImportMode}
+              onDownloadTemplate={handleDownloadTemplate}
+              onExportCsv={handleExportCsv}
+              onResetWorkspaceData={handleResetWorkspaceData}
+              user={user}
+              authBusy={authBusy}
+              onSignIn={() => void handleSignIn()}
+              onSignOut={() => void handleSignOut()}
+              onNotify={setToastMessage}
+            />
+          )}
         </main>
 
-        {activeView === 'portfolio' && (
+        {activeView === 'merchants' && (
           <BottomActionRibbon
             onImportFile={handleImportFile}
             onDownloadTemplate={handleDownloadTemplate}
