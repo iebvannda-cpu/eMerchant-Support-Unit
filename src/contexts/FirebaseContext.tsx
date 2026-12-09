@@ -21,6 +21,15 @@ export interface EmailSignUpResult {
   needsEmailConfirmation: boolean;
 }
 
+interface LocalAccountRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  salt: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
 interface FirebaseContextValue {
   user: WorkspaceUser | null;
   authReady: boolean;
@@ -40,6 +49,8 @@ const FirebaseContext = createContext<FirebaseContextValue | undefined>(
 );
 
 const STORAGE_KEY = 'emerchant_local_operator_v1';
+const LOCAL_ACCOUNTS_KEY = 'emerchant_local_accounts_v1';
+const SYSTEM_USERS_KEY = 'emerchant_system_users_v1';
 
 function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
   const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
@@ -63,6 +74,94 @@ function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
     emailVerified: Boolean(sbUser.email_confirmed_at),
     isAnonymous: Boolean(sbUser.is_anonymous),
   };
+}
+
+function readLocalAccounts(): LocalAccountRecord[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is LocalAccountRecord =>
+        item !== null &&
+        typeof item === 'object' &&
+        typeof (item as LocalAccountRecord).email === 'string' &&
+        typeof (item as LocalAccountRecord).passwordHash === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalAccounts(accounts: LocalAccountRecord[]): void {
+  try {
+    window.localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function registerLocalUserInDirectory(displayName: string, email: string): void {
+  try {
+    const raw = window.localStorage.getItem(SYSTEM_USERS_KEY);
+    const existing = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!Array.isArray(existing)) return;
+    const normalizedEmail = email.toLowerCase();
+    const alreadyExists = existing.some(
+      (u) =>
+        u &&
+        typeof u === 'object' &&
+        typeof (u as { email?: string }).email === 'string' &&
+        (u as { email: string }).email.toLowerCase() === normalizedEmail,
+    );
+    if (alreadyExists) return;
+    const username = normalizedEmail.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || `user${Date.now()}`;
+    const nextEntry = {
+      id: `usr-${Date.now()}`,
+      name: displayName,
+      username,
+      role: 'Support / Maker',
+      email: normalizedEmail,
+      status: 'Active',
+      lastActive: 'Just now',
+      permissions: ['Merchant Creation', 'Ticket Intake'],
+    };
+    window.localStorage.setItem(
+      SYSTEM_USERS_KEY,
+      JSON.stringify([nextEntry, ...existing]),
+    );
+  } catch {
+    // Ignore optional directory sync errors
+  }
+}
+
+async function hashLocalPassword(password: string, salt: string): Promise<string> {
+  const data = new TextEncoder().encode(`${salt}:${password}`);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback deterministic digest if SubtleCrypto is unavailable
+  let acc = 2166136261;
+  for (let i = 0; i < data.length; i += 1) {
+    acc ^= data[i];
+    acc = Math.imul(acc, 16777619);
+  }
+  return `fnv_${(acc >>> 0).toString(16)}`;
+}
+
+function generateSalt(): string {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${Date.now().toString(16)}_${Math.random().toString(16).slice(2)}`;
 }
 
 export function FirebaseProvider({ children }: { children: ReactNode }) {
@@ -119,18 +218,46 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signInWithEmail = async (email: string, password: string) => {
-    if (!supabase) {
-      throw new Error('Supabase is not configured in this environment.');
-    }
+    const normalizedEmail = email.trim().toLowerCase();
     setAuthBusy(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (error) throw error;
-      if (data.user) {
-        setUser(mapSupabaseUser(data.user));
+      if (supabase) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (error) throw error;
+        if (data.user) {
+          setUser(mapSupabaseUser(data.user));
+        }
+        return;
+      }
+
+      const accounts = readLocalAccounts();
+      const matched = accounts.find(
+        (acc) => acc.email.toLowerCase() === normalizedEmail,
+      );
+      if (!matched) {
+        throw new Error('No account found for this email. Please sign up first.');
+      }
+      const candidateHash = await hashLocalPassword(password, matched.salt);
+      if (candidateHash !== matched.passwordHash) {
+        throw new Error('Incorrect email or password.');
+      }
+
+      const signedInUser: WorkspaceUser = {
+        uid: matched.uid,
+        displayName: matched.displayName,
+        email: matched.email,
+        photoURL: null,
+        emailVerified: true,
+        isAnonymous: false,
+      };
+      setUser(signedInUser);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(signedInUser));
+      } catch {
+        // Ignore storage quota errors
       }
     } finally {
       setAuthBusy(false);
@@ -142,25 +269,64 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     password: string,
     fullName?: string,
   ): Promise<EmailSignUpResult> => {
-    if (!supabase) {
-      throw new Error('Supabase is not configured in this environment.');
-    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const trimmedName = fullName?.trim() || normalizedEmail.split('@')[0] || 'Operator';
     setAuthBusy(true);
     try {
-      const trimmedName = fullName?.trim();
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
-        password,
-        options: trimmedName
-          ? { data: { full_name: trimmedName } }
-          : undefined,
-      });
-      if (error) throw error;
-      if (data.session?.user) {
-        setUser(mapSupabaseUser(data.session.user));
-        return { needsEmailConfirmation: false };
+      if (supabase) {
+        const { data, error } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: trimmedName
+            ? { data: { full_name: trimmedName } }
+            : undefined,
+        });
+        if (error) throw error;
+        if (data.session?.user) {
+          setUser(mapSupabaseUser(data.session.user));
+          return { needsEmailConfirmation: false };
+        }
+        return { needsEmailConfirmation: true };
       }
-      return { needsEmailConfirmation: true };
+
+      const accounts = readLocalAccounts();
+      const exists = accounts.some(
+        (acc) => acc.email.toLowerCase() === normalizedEmail,
+      );
+      if (exists) {
+        throw new Error(
+          'An account with this email already exists. Please log in instead.',
+        );
+      }
+
+      const salt = generateSalt();
+      const passwordHash = await hashLocalPassword(password, salt);
+      const newRecord: LocalAccountRecord = {
+        uid: `local_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
+        displayName: trimmedName,
+        email: normalizedEmail,
+        salt,
+        passwordHash,
+        createdAt: new Date().toISOString(),
+      };
+      saveLocalAccounts([newRecord, ...accounts]);
+      registerLocalUserInDirectory(trimmedName, normalizedEmail);
+
+      const createdUser: WorkspaceUser = {
+        uid: newRecord.uid,
+        displayName: newRecord.displayName,
+        email: newRecord.email,
+        photoURL: null,
+        emailVerified: true,
+        isAnonymous: false,
+      };
+      setUser(createdUser);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(createdUser));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return { needsEmailConfirmation: false };
     } finally {
       setAuthBusy(false);
     }

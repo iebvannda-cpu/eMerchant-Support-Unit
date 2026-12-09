@@ -11,6 +11,7 @@ import {
   Plus,
   ShieldAlert,
   Sun,
+  UserPlus,
 } from 'lucide-react';
 import type { WorkspaceUser } from '../contexts/FirebaseContext';
 import type { WorkspaceView } from '../types/merchant';
@@ -38,6 +39,7 @@ interface TopBarProps {
   authReady: boolean;
   authBusy: boolean;
   onSignIn: () => void;
+  onOpenSignUp: () => void;
   onSignOut: () => void;
 }
 
@@ -118,6 +120,7 @@ export function TopBar({
   authReady,
   authBusy,
   onSignIn,
+  onOpenSignUp,
   onSignOut,
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -290,6 +293,18 @@ export function TopBar({
             <span className="hidden sm:inline">Onboard Merchant</span>
           </LiquidGlassButton>
 
+          {authReady && !user && (
+            <LiquidGlassButton
+              size="sm"
+              onClick={onOpenSignUp}
+              ariaLabel="Sign up for an account"
+              title="Sign up"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
+              <span className="hidden sm:inline">Sign up</span>
+            </LiquidGlassButton>
+          )}
+
           {/* Operator Profile / Auth Capsule */}
           <div className="snail-btn-wrap shrink-0">
             <div data-size="sm" className="snail-btn snail-glass-pill">
@@ -311,23 +326,35 @@ export function TopBar({
                 </span>
                 {authReady &&
                   (user ? (
-                    <button
-                      type="button"
-                      onClick={onSignOut}
-                      disabled={authBusy}
-                      title="Sign out"
-                      aria-label="Sign out"
-                      className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={onOpenSignUp}
+                        disabled={authBusy}
+                        title="Sign up another user"
+                        aria-label="Sign up another user"
+                        className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        disabled={authBusy}
+                        title="Sign out"
+                        aria-label="Sign out"
+                        className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"
                       onClick={onSignIn}
                       disabled={authBusy}
-                      title="Sign in"
-                      aria-label="Sign in"
+                      title="Log in"
+                      aria-label="Log in"
                       className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
                     >
                       <LogIn className="w-3.5 h-3.5" />

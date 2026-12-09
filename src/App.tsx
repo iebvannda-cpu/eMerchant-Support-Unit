@@ -24,7 +24,10 @@ import {
   type WorkspacePreferences,
 } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
-import { SupabaseAuthModal } from './components/SupabaseAuthModal';
+import {
+  SupabaseAuthModal,
+  type AuthModalMode,
+} from './components/SupabaseAuthModal';
 import { SupportCenterView } from './components/SupportCenterView';
 import { TeamKpiTrackerView } from './components/TeamKpiTrackerView';
 import {
@@ -225,13 +228,13 @@ export default function App() {
     user,
     authReady,
     authBusy,
-    signIn,
     signInWithEmail,
     signUpWithEmail,
     signOut,
   } = useFirebaseAuth();
   const [cloudError, setCloudError] = useState<Error | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signup');
   const [onboardModalOpen, setOnboardModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -548,23 +551,20 @@ export default function App() {
     }
   };
 
-  const handleSignIn = async () => {
-    if (isSupabaseConfigured) {
-      setAuthModalOpen(true);
-      return;
-    }
-    try {
-      await signIn();
-      setToastMessage('Signed in to local workspace');
-    } catch {
-      setToastMessage('Unable to complete sign-in right now.');
-    }
+  const handleOpenSignUp = () => {
+    setAuthModalMode('signup');
+    setAuthModalOpen(true);
+  };
+
+  const handleSignIn = () => {
+    setAuthModalMode('signin');
+    setAuthModalOpen(true);
   };
 
   const handleSignOut = async () => {
     try {
       await signOut();
-      setToastMessage('Signed out of cloud workspace');
+      setToastMessage('Signed out of workspace');
     } catch {
       setToastMessage('Unable to sign out right now.');
     }
@@ -1403,7 +1403,8 @@ export default function App() {
           user={user}
           authReady={authReady}
           authBusy={authBusy}
-          onSignIn={() => void handleSignIn()}
+          onSignIn={handleSignIn}
+          onOpenSignUp={handleOpenSignUp}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -1611,7 +1612,7 @@ export default function App() {
               onResetWorkspaceData={handleResetWorkspaceData}
               user={user}
               authBusy={authBusy}
-              onSignIn={() => void handleSignIn()}
+              onSignIn={handleSignIn}
               onSignOut={() => void handleSignOut()}
               onNotify={setToastMessage}
             />
@@ -1645,9 +1646,10 @@ export default function App() {
         onCreateMerchant={handleCreateMerchant}
       />
 
-      {/* Supabase Email Auth Modal */}
+      {/* User Sign Up / Log In Modal */}
       <SupabaseAuthModal
         open={authModalOpen}
+        initialMode={authModalMode}
         busy={authBusy}
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signInWithEmail}
