@@ -7,6 +7,10 @@ import {
 } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  INITIAL_SYSTEM_USERS,
+  type SystemUser,
+} from '../types/userManagement';
 
 export interface WorkspaceUser {
   uid: string;
@@ -51,6 +55,9 @@ const FirebaseContext = createContext<FirebaseContextValue | undefined>(
 const STORAGE_KEY = 'emerchant_local_operator_v1';
 const LOCAL_ACCOUNTS_KEY = 'emerchant_local_accounts_v1';
 const SYSTEM_USERS_KEY = 'emerchant_system_users_v1';
+export const SYSTEM_USERS_UPDATED_EVENT = 'emerchant-users-updated';
+
+let inMemoryLocalAccounts: LocalAccountRecord[] = [];
 
 function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
   const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
@@ -79,58 +86,66 @@ function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
 function readLocalAccounts(): LocalAccountRecord[] {
   try {
     const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
-    if (!raw) return [];
+    if (!raw) return [...inMemoryLocalAccounts];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    if (!Array.isArray(parsed)) return [...inMemoryLocalAccounts];
+    const valid = parsed.filter(
       (item): item is LocalAccountRecord =>
         item !== null &&
         typeof item === 'object' &&
         typeof (item as LocalAccountRecord).email === 'string' &&
         typeof (item as LocalAccountRecord).passwordHash === 'string',
     );
+    inMemoryLocalAccounts = valid;
+    return valid;
   } catch {
-    return [];
+    return [...inMemoryLocalAccounts];
   }
 }
 
 function saveLocalAccounts(accounts: LocalAccountRecord[]): void {
+  inMemoryLocalAccounts = accounts;
   try {
     window.localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
   } catch {
-    // Ignore storage quota errors
+    // Keep in-memory fallback when storage is restricted
   }
 }
 
 function registerLocalUserInDirectory(displayName: string, email: string): void {
   try {
     const raw = window.localStorage.getItem(SYSTEM_USERS_KEY);
-    const existing = raw ? (JSON.parse(raw) as unknown) : null;
-    if (!Array.isArray(existing)) return;
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    const existing: SystemUser[] =
+      Array.isArray(parsed) && parsed.length > 0
+        ? (parsed as SystemUser[])
+        : [...INITIAL_SYSTEM_USERS];
     const normalizedEmail = email.toLowerCase();
     const alreadyExists = existing.some(
       (u) =>
         u &&
         typeof u === 'object' &&
-        typeof (u as { email?: string }).email === 'string' &&
-        (u as { email: string }).email.toLowerCase() === normalizedEmail,
+        typeof u.email === 'string' &&
+        u.email.toLowerCase() === normalizedEmail,
     );
     if (alreadyExists) return;
-    const username = normalizedEmail.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || `user${Date.now()}`;
-    const nextEntry = {
-      id: `usr-${Date.now()}`,
+    const username =
+      normalizedEmail.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') ||
+      `user${Date.now()}`;
+    const nextEntry: SystemUser = {
+      id: `usr_${Date.now()}`,
       name: displayName,
       username,
       role: 'Support / Maker',
       email: normalizedEmail,
       status: 'Active',
-      lastActive: 'Just now',
       permissions: ['Merchant Creation', 'Ticket Intake'],
     };
     window.localStorage.setItem(
       SYSTEM_USERS_KEY,
       JSON.stringify([nextEntry, ...existing]),
     );
+    window.dispatchEvent(new Event(SYSTEM_USERS_UPDATED_EVENT));
   } catch {
     // Ignore optional directory sync errors
   }
@@ -282,6 +297,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
             : undefined,
         });
         if (error) throw error;
+        if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          throw new Error(
+            'An account with this email already exists. Please log in instead.',
+          );
+        }
         if (data.session?.user) {
           setUser(mapSupabaseUser(data.session.user));
           return { needsEmailConfirmation: false };

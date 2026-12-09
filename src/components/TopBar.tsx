@@ -4,7 +4,6 @@ import {
   Bell,
   ChevronRight,
   Clock,
-  LogIn,
   LogOut,
   Menu,
   Moon,
@@ -38,7 +37,6 @@ interface TopBarProps {
   user: WorkspaceUser | null;
   authReady: boolean;
   authBusy: boolean;
-  onSignIn: () => void;
   onOpenSignUp: () => void;
   onSignOut: () => void;
 }
@@ -119,7 +117,6 @@ export function TopBar({
   user,
   authReady,
   authBusy,
-  onSignIn,
   onOpenSignUp,
   onSignOut,
 }: TopBarProps) {
@@ -293,39 +290,27 @@ export function TopBar({
             <span className="hidden sm:inline">Onboard Merchant</span>
           </LiquidGlassButton>
 
-          {authReady && !user && (
-            <LiquidGlassButton
-              size="sm"
-              onClick={onOpenSignUp}
-              ariaLabel="Sign up for an account"
-              title="Sign up"
-            >
-              <UserPlus className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
-              <span className="hidden sm:inline">Sign up</span>
-            </LiquidGlassButton>
-          )}
-
-          {/* Operator Profile / Auth Capsule */}
-          <div className="snail-btn-wrap shrink-0">
-            <div data-size="sm" className="snail-btn snail-glass-pill">
-              <div className="snail-btn-inner">
-                {user && sanitizeHttpUrl(user.photoURL) ? (
-                  <img
-                    src={sanitizeHttpUrl(user.photoURL)!}
-                    alt={operatorLabel}
-                    referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-full object-cover shrink-0"
-                  />
-                ) : (
-                  <span className="w-6 h-6 rounded-full bg-sky-500/20 text-[var(--accent-cyan-ink)] text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                    {operatorInitials}
+          {/* Unified Account / Sign Up Control */}
+          {user ? (
+            <div className="snail-btn-wrap shrink-0">
+              <div data-size="sm" className="snail-btn snail-glass-pill">
+                <div className="snail-btn-inner">
+                  {sanitizeHttpUrl(user.photoURL) ? (
+                    <img
+                      src={sanitizeHttpUrl(user.photoURL)!}
+                      alt={operatorLabel}
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-sky-500/20 text-[var(--accent-cyan-ink)] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                      {operatorInitials}
+                    </span>
+                  )}
+                  <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[120px] truncate">
+                    {operatorLabel}
                   </span>
-                )}
-                <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[120px] truncate">
-                  {operatorLabel}
-                </span>
-                {authReady &&
-                  (user ? (
+                  {authReady && (
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
@@ -348,22 +333,23 @@ export function TopBar({
                         <LogOut className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onSignIn}
-                      disabled={authBusy}
-                      title="Log in"
-                      aria-label="Log in"
-                      className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
-                    >
-                      <LogIn className="w-3.5 h-3.5" />
-                    </button>
-                  ))}
+                  )}
+                </div>
               </div>
+              <div className="snail-btn-shadow" aria-hidden="true" />
             </div>
-            <div className="snail-btn-shadow" aria-hidden="true" />
-          </div>
+          ) : (
+            <LiquidGlassButton
+              size="sm"
+              onClick={onOpenSignUp}
+              disabled={!authReady || authBusy}
+              ariaLabel="Sign up or log in"
+              title="Sign up / Log in"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-[var(--accent-cyan-ink)]" />
+              <span className="hidden sm:inline">Sign up</span>
+            </LiquidGlassButton>
+          )}
         </div>
       </div>
     </header>

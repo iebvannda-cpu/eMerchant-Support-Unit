@@ -1143,6 +1143,7 @@
  * MIT License, Copyright (c) alexruix (Alex Ruiz)
  */
 .badger-form-box {
+  color-scheme: light;
   position: relative;
   width: 100%;
   max-width: 300px;
@@ -1212,6 +1213,8 @@
 }
 
 .badger-input {
+  display: block;
+  box-sizing: border-box;
   background: none;
   border: 0;
   outline: 0;

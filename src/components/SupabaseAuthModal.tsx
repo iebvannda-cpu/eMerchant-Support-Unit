@@ -23,6 +23,22 @@ interface SupabaseAuthModalProps {
   onNotify: (msg: string) => void;
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function extractErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (
+    err &&
+    typeof err === 'object' &&
+    'message' in err &&
+    typeof (err as { message?: unknown }).message === 'string' &&
+    (err as { message: string }).message.trim()
+  ) {
+    return (err as { message: string }).message;
+  }
+  return 'Unable to complete authentication.';
+}
+
 export function SupabaseAuthModal({
   open,
   initialMode = 'signup',
@@ -42,6 +58,7 @@ export function SupabaseAuthModal({
   useEffect(() => {
     if (!open) return;
     setMode(initialMode);
+    setPassword('');
     setErrorMsg(null);
     setInfoMsg(null);
   }, [open, initialMode]);
@@ -63,6 +80,7 @@ export function SupabaseAuthModal({
 
   const switchMode = (nextMode: AuthModalMode) => {
     setMode(nextMode);
+    setPassword('');
     setErrorMsg(null);
     setInfoMsg(null);
   };
@@ -72,12 +90,15 @@ export function SupabaseAuthModal({
     setErrorMsg(null);
     setInfoMsg(null);
 
-    if (isSignUp && !fullName.trim()) {
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+
+    if (isSignUp && !trimmedName) {
       setErrorMsg('Please enter your full name.');
       return;
     }
 
-    if (!email.trim() || !email.includes('@')) {
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
       setErrorMsg('Please enter a valid email address.');
       return;
     }
@@ -89,7 +110,7 @@ export function SupabaseAuthModal({
 
     try {
       if (isSignUp) {
-        const res = await onSignUp(email.trim(), password, fullName.trim());
+        const res = await onSignUp(trimmedEmail, password, trimmedName);
         if (res.needsEmailConfirmation) {
           setInfoMsg(
             'Account created. Check your inbox to confirm your email, then log in.',
@@ -97,24 +118,20 @@ export function SupabaseAuthModal({
           setMode('signin');
           setPassword('');
         } else {
-          onNotify(`Welcome, ${fullName.trim()} — account created and signed in`);
+          onNotify(`Welcome, ${trimmedName} — account created and signed in`);
           setFullName('');
           setEmail('');
           setPassword('');
           onClose();
         }
       } else {
-        await onSignIn(email.trim(), password);
+        await onSignIn(trimmedEmail, password);
         onNotify('Signed in to workspace');
         setPassword('');
         onClose();
       }
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Unable to complete authentication.';
-      setErrorMsg(msg);
+      setErrorMsg(extractErrorMessage(err));
     }
   };
 

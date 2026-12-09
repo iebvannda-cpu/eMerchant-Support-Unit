@@ -1403,7 +1403,6 @@ export default function App() {
           user={user}
           authReady={authReady}
           authBusy={authBusy}
-          onSignIn={handleSignIn}
           onOpenSignUp={handleOpenSignUp}
           onSignOut={() => void handleSignOut()}
         />

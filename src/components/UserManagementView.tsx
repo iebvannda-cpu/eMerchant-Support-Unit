@@ -5,31 +5,39 @@ import {
   loadSystemUsersFromSupabase,
   upsertSystemUserInSupabase,
 } from '../utils/supabaseWorkspace';
+import { SYSTEM_USERS_UPDATED_EVENT } from '../contexts/FirebaseContext';
 import { TypeableSelect } from './TypeableSelect';
 
 const USER_STORAGE_KEY = 'emerchant_system_users_v1';
+
+function readStoredSystemUsers(): SystemUser[] {
+  try {
+    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) return INITIAL_SYSTEM_USERS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      const hasUser1 = parsed.some(
+        (u: Partial<SystemUser>) => u?.username === 'user1' || u?.id === 'user1',
+      );
+      if (!hasUser1) {
+        return [INITIAL_SYSTEM_USERS[0], ...parsed];
+      }
+      return parsed;
+    }
+  } catch {
+    // Fallback to initial users
+  }
+  return INITIAL_SYSTEM_USERS;
+}
 
 export function UserManagementView({
   onNotify,
 }: {
   onNotify: (msg: string) => void;
 }) {
-  const [users, setUsers] = useState<SystemUser[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(USER_STORAGE_KEY);
-      if (!raw) return INITIAL_SYSTEM_USERS;
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Ensure user1 is present
-        const hasUser1 = parsed.some((u: any) => u.username === 'user1' || u.id === 'user1');
-        if (!hasUser1) {
-          return [INITIAL_SYSTEM_USERS[0], ...parsed];
-        }
-        return parsed;
-      }
-    } catch {}
-    return INITIAL_SYSTEM_USERS;
-  });
+  const [users, setUsers] = useState<SystemUser[]>(() =>
+    readStoredSystemUsers(),
+  );
 
   const [selectedUser, setSelectedUser] = useState<SystemUser | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -48,6 +56,18 @@ export function UserManagementView({
       window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(users));
     } catch {}
   }, [users]);
+
+  useEffect(() => {
+    const handleDirectorySync = () => {
+      setUsers(readStoredSystemUsers());
+    };
+    window.addEventListener(SYSTEM_USERS_UPDATED_EVENT, handleDirectorySync);
+    window.addEventListener('storage', handleDirectorySync);
+    return () => {
+      window.removeEventListener(SYSTEM_USERS_UPDATED_EVENT, handleDirectorySync);
+      window.removeEventListener('storage', handleDirectorySync);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -237,7 +257,7 @@ export function UserManagementView({
                               : 'bg-[var(--bg-control)] text-[var(--text-primary)] border border-[var(--border-strong)]'
                           }`}
                         >
-                          {u.name.slice(0, 1).toUpperCase()}
+                          {(u.name || '?').slice(0, 1).toUpperCase()}
                         </div>
                         <div>
                           <div className="font-bold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -267,7 +287,7 @@ export function UserManagementView({
 
                     <td className="py-3.5 px-4">
                       <div className="flex flex-wrap gap-1 max-w-xs">
-                        {u.permissions.map((p, idx) => (
+                        {(u.permissions ?? []).map((p, idx) => (
                           <span
                             key={idx}
                             className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-default)] text-[var(--text-secondary)]"
