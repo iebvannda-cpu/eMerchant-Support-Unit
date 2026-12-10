@@ -36,17 +36,28 @@ interface SupabaseAuthModalProps {
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function extractErrorMessage(err: unknown): string {
-  if (err instanceof Error && err.message) return err.message;
-  if (
+  let raw = '';
+  if (err instanceof Error && err.message) {
+    raw = err.message;
+  } else if (
     err &&
     typeof err === 'object' &&
     'message' in err &&
     typeof (err as { message?: unknown }).message === 'string' &&
     (err as { message: string }).message.trim()
   ) {
-    return (err as { message: string }).message;
+    raw = (err as { message: string }).message.trim();
   }
-  return 'Unable to complete authentication.';
+  if (!raw) return 'Unable to complete authentication.';
+
+  const lower = raw.toLowerCase();
+  if (lower.includes('email not confirmed')) {
+    return 'Your email is not verified yet. Open the verification link in your inbox or use Resend Verification below.';
+  }
+  if (lower.includes('invalid login credentials')) {
+    return 'Invalid email or password. Double-check your credentials or click Sign Up to register a new account.';
+  }
+  return raw;
 }
 
 export function SupabaseAuthModal({

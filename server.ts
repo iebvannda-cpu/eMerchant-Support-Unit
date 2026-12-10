@@ -33,19 +33,41 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 // Privileged Supabase service-role client (SERVER ONLY — never exposed to browser)
-const SUPABASE_URL = (
-  process.env.SUPABASE_URL ||
+function isUsableSupabaseUrl(url: string): boolean {
+  if (!url.startsWith('https://')) return false;
+  const lower = url.toLowerCase();
+  if (lower.includes('your-project') || lower.includes('example.com')) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.includes('.');
+  } catch {
+    return false;
+  }
+}
+
+const PUBLIC_SUPABASE_URL = (
   process.env.VITE_SUPABASE_URL ||
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   ''
 ).trim();
+const SERVER_SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
+const SUPABASE_URL = isUsableSupabaseUrl(PUBLIC_SUPABASE_URL)
+  ? PUBLIC_SUPABASE_URL
+  : isUsableSupabaseUrl(SERVER_SUPABASE_URL)
+    ? SERVER_SUPABASE_URL
+    : '';
 const SUPABASE_SERVICE_ROLE_KEY = (
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY ||
+  ''
 ).trim();
 const SUPABASE_ANON_KEY = (
   process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   ''
 ).trim();
 
@@ -231,6 +253,24 @@ function createOneTimeToken(
   return code;
 }
 
+function getOrCreateOneTimeToken(
+  userId: string,
+  email: string,
+  purpose: 'verify_email' | 'reset_password',
+): string {
+  const now = Date.now();
+  for (const item of oneTimeTokens.values()) {
+    if (
+      item.userId === userId &&
+      item.purpose === purpose &&
+      item.expiresAt > now
+    ) {
+      return item.token;
+    }
+  }
+  return createOneTimeToken(userId, email, purpose);
+}
+
 // ---------------------------------------------------------------------------
 // Supabase Row Mappers & Audit Helpers
 // ---------------------------------------------------------------------------
@@ -341,9 +381,13 @@ async function probeSupabaseRbacSchema(): Promise<{
     return { ready: true, notice: null };
   }
 
+  const safeErrMsg =
+    typeof error.message === 'string'
+      ? error.message.slice(0, 140)
+      : 'Unknown error';
   const notice = isMissingTableError(error)
     ? 'Supabase Auth is connected, but RBAC tables are not initialized yet. Run supabase/schema.sql in Supabase SQL Editor to persist profiles, modules, and audit logs.'
-    : `Supabase database check failed (${error.code || 'DB_ERROR'}): verify SUPABASE_SERVICE_ROLE_KEY is a valid service_role secret key.`;
+    : `Supabase database check failed (${error.code || 'DB_ERROR'}: ${safeErrMsg}): verify SUPABASE_SERVICE_ROLE_KEY is a valid service_role secret key.`;
 
   cachedSchemaCheck = { ready: false, notice, checkedAt: now };
   return { ready: false, notice };
@@ -359,10 +403,11 @@ function resolveSupabaseFallbackProfile(sbUser: {
   id: string;
   email?: string | null;
   email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
   user_metadata?: Record<string, unknown> | null;
 }): { profile: UserAccessProfile; revoked?: boolean; error?: string } {
   const email = (sbUser.email || '').trim().toLowerCase();
-  const emailVerified = Boolean(sbUser.email_confirmed_at);
+  const emailVerified = Boolean(sbUser.email_confirmed_at || sbUser.confirmed_at);
   const nowIso = new Date().toISOString();
   const fullName =
     typeof sbUser.user_metadata?.full_name === 'string' &&
@@ -541,7 +586,10 @@ async function resolveCallerProfile(
     }
     const sbUser = userData.user;
     const email = (sbUser.email || '').trim().toLowerCase();
-    const emailVerified = Boolean(sbUser.email_confirmed_at);
+    const emailVerified = Boolean(
+      sbUser.email_confirmed_at ||
+        (sbUser as { confirmed_at?: string | null }).confirmed_at,
+    );
 
     // If service_role key or RBAC schema tables are not ready yet, keep login & RBAC working safely on the server
     if (!supabaseAdmin || !(await isSupabaseRbacSchemaReady())) {
@@ -811,6 +859,7 @@ async function createServerApp() {
       mode: USE_SUPABASE_AUTH ? 'supabase' : 'local-server',
       requiresBootstrap: !USE_SUPABASE_AUTH && !bootstrapClaimed && localAccounts.size === 0,
       hasPasscodeEnv: Boolean((process.env.ADMIN_BOOTSTRAP_PASSCODE || '').trim()),
+      hasAuthVerifier: Boolean(supabaseAuthVerifier),
       schemaReady: schemaProbe.ready,
       schemaNotice: schemaProbe.notice,
     });
@@ -1052,7 +1101,7 @@ async function createServerApp() {
 
     const { profile } = account;
     if (!profile.emailVerified) {
-      const code = createOneTimeToken(profile.id, profile.email, 'verify_email');
+      const code = getOrCreateOneTimeToken(profile.id, profile.email, 'verify_email');
       res.status(403).json({
         error: 'Please verify your email address before signing in.',
         code: 'EMAIL_UNVERIFIED',

@@ -353,9 +353,14 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setIsPasswordRecovery(true);
       }
       if (session?.user && session.access_token) {
-        tokenRef.current = session.access_token;
+        const nextToken = session.access_token;
+        tokenRef.current = nextToken;
         setUser(mapSupabaseUser(session.user));
-        void fetchAccessProfileInternal(session.access_token);
+        window.setTimeout(() => {
+          if (active) {
+            void fetchAccessProfileInternal(nextToken);
+          }
+        }, 0);
       } else if (event === 'SIGNED_OUT') {
         tokenRef.current = null;
         setUser(null);
