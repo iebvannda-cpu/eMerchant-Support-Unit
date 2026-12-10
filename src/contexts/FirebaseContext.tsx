@@ -1,16 +1,28 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type {
+  BootstrapStatusResponse,
+  ModuleConfig,
+  UserAccessProfile,
+} from '../types/accessControl';
 import {
-  INITIAL_SYSTEM_USERS,
-  type SystemUser,
-} from '../types/userManagement';
+  DEFAULT_MODULE_CONFIGS,
+  getAccessGateReason,
+  isProfileAccessGranted,
+  isWorkspaceAdminProfile,
+} from '../utils/rbacLogic';
+
+export const SYSTEM_USERS_UPDATED_EVENT = 'emerchant-users-updated';
 
 export interface WorkspaceUser {
   uid: string;
@@ -23,21 +35,45 @@ export interface WorkspaceUser {
 
 export interface EmailSignUpResult {
   needsEmailConfirmation: boolean;
+  needsAdminApproval: boolean;
+  previewVerificationToken?: string;
 }
 
-interface LocalAccountRecord {
-  uid: string;
-  displayName: string;
-  email: string;
-  salt: string;
-  passwordHash: string;
-  createdAt: string;
+export interface ForgotPasswordResult {
+  message: string;
+  previewResetToken?: string;
 }
+
+export type AccessGateReason =
+  | 'unauthenticated'
+  | 'email_unverified'
+  | 'pending_approval'
+  | 'rejected'
+  | 'disabled'
+  | 'granted';
 
 interface FirebaseContextValue {
   user: WorkspaceUser | null;
+  accessProfile: UserAccessProfile | null;
+  modules: ModuleConfig[];
+  bootstrapStatus: BootstrapStatusResponse | null;
+  accessGateReason: AccessGateReason;
+  isAccessGranted: boolean;
+  isAdmin: boolean;
+  isPasswordRecovery: boolean;
+  revocationNotice: string | null;
+  pendingVerificationEmail: string | null;
+  previewVerificationToken: string | null;
   authReady: boolean;
   authBusy: boolean;
+  authFetch: (input: string, init?: RequestInit) => Promise<Response>;
+  refreshAccessProfile: () => Promise<void>;
+  bootstrapSuperAdmin: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    passcode?: string;
+  }) => Promise<void>;
   signIn: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (
@@ -45,19 +81,19 @@ interface FirebaseContextValue {
     password: string,
     fullName?: string,
   ) => Promise<EmailSignUpResult>;
+  verifyEmailToken: (token: string) => Promise<void>;
+  resendVerificationEmail: (email: string) => Promise<{ previewVerificationToken?: string }>;
+  requestPasswordReset: (email: string) => Promise<ForgotPasswordResult>;
+  completePasswordReset: (newPassword: string, resetToken?: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  clearRevocationNotice: () => void;
+  clearPasswordRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
 const FirebaseContext = createContext<FirebaseContextValue | undefined>(
   undefined,
 );
-
-const STORAGE_KEY = 'emerchant_local_operator_v1';
-const LOCAL_ACCOUNTS_KEY = 'emerchant_local_accounts_v1';
-const SYSTEM_USERS_KEY = 'emerchant_system_users_v1';
-export const SYSTEM_USERS_UPDATED_EVENT = 'emerchant-users-updated';
-
-let inMemoryLocalAccounts: LocalAccountRecord[] = [];
 
 function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
   const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
@@ -83,146 +119,208 @@ function mapSupabaseUser(sbUser: SupabaseUser): WorkspaceUser {
   };
 }
 
-function readLocalAccounts(): LocalAccountRecord[] {
+function profileToWorkspaceUser(profile: UserAccessProfile): WorkspaceUser {
+  return {
+    uid: profile.id,
+    displayName: profile.fullName || profile.email.split('@')[0] || 'Operator',
+    email: profile.email,
+    photoURL: null,
+    emailVerified: profile.emailVerified,
+    isAnonymous: false,
+  };
+}
+
+async function parseJsonSafe(res: Response): Promise<Record<string, unknown>> {
   try {
-    const raw = window.localStorage.getItem(LOCAL_ACCOUNTS_KEY);
-    if (!raw) return [...inMemoryLocalAccounts];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [...inMemoryLocalAccounts];
-    const valid = parsed.filter(
-      (item): item is LocalAccountRecord =>
-        item !== null &&
-        typeof item === 'object' &&
-        typeof (item as LocalAccountRecord).email === 'string' &&
-        typeof (item as LocalAccountRecord).passwordHash === 'string',
-    );
-    inMemoryLocalAccounts = valid;
-    return valid;
+    return (await res.json()) as Record<string, unknown>;
   } catch {
-    return [...inMemoryLocalAccounts];
+    return {};
   }
-}
-
-function saveLocalAccounts(accounts: LocalAccountRecord[]): void {
-  inMemoryLocalAccounts = accounts;
-  try {
-    window.localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {
-    // Keep in-memory fallback when storage is restricted
-  }
-}
-
-function registerLocalUserInDirectory(displayName: string, email: string): void {
-  try {
-    const raw = window.localStorage.getItem(SYSTEM_USERS_KEY);
-    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    const existing: SystemUser[] =
-      Array.isArray(parsed) && parsed.length > 0
-        ? (parsed as SystemUser[])
-        : [...INITIAL_SYSTEM_USERS];
-    const normalizedEmail = email.toLowerCase();
-    const alreadyExists = existing.some(
-      (u) =>
-        u &&
-        typeof u === 'object' &&
-        typeof u.email === 'string' &&
-        u.email.toLowerCase() === normalizedEmail,
-    );
-    if (alreadyExists) return;
-    const username =
-      normalizedEmail.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') ||
-      `user${Date.now()}`;
-    const nextEntry: SystemUser = {
-      id: `usr_${Date.now()}`,
-      name: displayName,
-      username,
-      role: 'Support / Maker',
-      email: normalizedEmail,
-      status: 'Active',
-      permissions: ['Merchant Creation', 'Ticket Intake'],
-    };
-    window.localStorage.setItem(
-      SYSTEM_USERS_KEY,
-      JSON.stringify([nextEntry, ...existing]),
-    );
-    window.dispatchEvent(new Event(SYSTEM_USERS_UPDATED_EVENT));
-  } catch {
-    // Ignore optional directory sync errors
-  }
-}
-
-async function hashLocalPassword(password: string, salt: string): Promise<string> {
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Fallback deterministic digest if SubtleCrypto is unavailable
-  let acc = 2166136261;
-  for (let i = 0; i < data.length; i += 1) {
-    acc ^= data[i];
-    acc = Math.imul(acc, 16777619);
-  }
-  return `fnv_${(acc >>> 0).toString(16)}`;
-}
-
-function generateSalt(): string {
-  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-    const bytes = new Uint8Array(12);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  return `${Date.now().toString(16)}_${Math.random().toString(16).slice(2)}`;
 }
 
 export function FirebaseProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<WorkspaceUser | null>(() => {
-    if (isSupabaseConfigured) return null;
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<WorkspaceUser>;
-        if (parsed && typeof parsed.uid === 'string') {
-          return {
-            uid: parsed.uid,
-            displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
-            email: typeof parsed.email === 'string' ? parsed.email : null,
-            photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
-            emailVerified: Boolean(parsed.emailVerified),
-            isAnonymous: Boolean(parsed.isAnonymous),
-          };
+  const [user, setUser] = useState<WorkspaceUser | null>(null);
+  const [accessProfile, setAccessProfile] = useState<UserAccessProfile | null>(
+    null,
+  );
+  const [modules, setModules] = useState<ModuleConfig[]>(DEFAULT_MODULE_CONFIGS);
+  const [bootstrapStatus, setBootstrapStatus] =
+    useState<BootstrapStatusResponse | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [revocationNotice, setRevocationNotice] = useState<string | null>(null);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<
+    string | null
+  >(null);
+  const [previewVerificationToken, setPreviewVerificationToken] = useState<
+    string | null
+  >(null);
+
+  // Server-verified Bearer token kept strictly in JS memory (never localStorage/sessionStorage)
+  const tokenRef = useRef<string | null>(null);
+
+  const forceRevokeSession = useCallback(async (reason: string) => {
+    tokenRef.current = null;
+    if (supabase) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore remote signout errors on already-revoked token
+      }
+    }
+    setUser(null);
+    setAccessProfile(null);
+    setModules(DEFAULT_MODULE_CONFIGS);
+    setRevocationNotice(reason);
+  }, []);
+
+  const getActiveToken = useCallback(async (): Promise<string | null> => {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      const sbToken = data.session?.access_token ?? null;
+      tokenRef.current = sbToken;
+      return sbToken;
+    }
+    return tokenRef.current;
+  }, []);
+
+  const authFetch = useCallback(
+    async (input: string, init: RequestInit = {}): Promise<Response> => {
+      const token = await getActiveToken();
+      const headers = new Headers(init.headers);
+      if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      if (init.body && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+
+      const res = await fetch(input, { ...init, headers });
+      if (res.status === 401 || res.status === 403) {
+        const cloned = res.clone();
+        const body = await parseJsonSafe(cloned);
+        if (body.revoked === true || body.code === 'ACCOUNT_DISABLED') {
+          await forceRevokeSession(
+            typeof body.error === 'string'
+              ? body.error
+              : 'Your account has been disabled and your session was revoked.',
+          );
         }
       }
-    } catch {
-      // Ignore malformed storage entries
-    }
-    return null;
-  });
-  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
-  const [authBusy, setAuthBusy] = useState(false);
+      return res;
+    },
+    [forceRevokeSession, getActiveToken],
+  );
 
+  const refreshAccessProfile = useCallback(async () => {
+    const token = await getActiveToken();
+    if (!token) {
+      setAccessProfile(null);
+      setUser(null);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/access/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await parseJsonSafe(res);
+
+      if (res.status === 403 && (data.revoked === true || data.code === 'ACCOUNT_DISABLED')) {
+        await forceRevokeSession(
+          typeof data.error === 'string'
+            ? data.error
+            : 'Your account has been disabled and your session was revoked.',
+        );
+        return;
+      }
+
+      if (!res.ok || !data.profile) {
+        if (res.status === 401) {
+          await forceRevokeSession(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Your session has expired. Please log in again.',
+          );
+        }
+        return;
+      }
+
+      const nextProfile = data.profile as UserAccessProfile;
+      setAccessProfile(nextProfile);
+      setUser(profileToWorkspaceUser(nextProfile));
+      if (Array.isArray(data.modules) && data.modules.length > 0) {
+        setModules(data.modules as ModuleConfig[]);
+      }
+    } catch {
+      // Keep current state on transient network failure
+    }
+  }, [forceRevokeSession, getActiveToken]);
+
+  const fetchBootstrapStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/status');
+      if (res.ok) {
+        const data = (await res.json()) as BootstrapStatusResponse;
+        setBootstrapStatus(data);
+      }
+    } catch {
+      setBootstrapStatus({
+        mode: isSupabaseConfigured ? 'supabase' : 'local-server',
+        requiresBootstrap: false,
+        hasPasscodeEnv: false,
+      });
+    }
+  }, []);
+
+  // Initial boot: check backend auth mode & Supabase session if configured
   useEffect(() => {
-    if (!supabase) return;
     let active = true;
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return;
-        setUser(data.session?.user ? mapSupabaseUser(data.session.user) : null);
-        setAuthReady(true);
-      })
-      .catch(() => {
-        if (active) setAuthReady(true);
-      });
+    const init = async () => {
+      await fetchBootstrapStatus();
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (supabase) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (!active) return;
+          if (data.session?.user && data.session.access_token) {
+            tokenRef.current = data.session.access_token;
+            setUser(mapSupabaseUser(data.session.user));
+            await refreshAccessProfile();
+          }
+        } catch {
+          // Ignore init errors
+        }
+      }
+
+      if (active) setAuthReady(true);
+    };
+
+    void init();
+
+    if (!supabase) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      setUser(session?.user ? mapSupabaseUser(session.user) : null);
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
+      if (session?.user && session.access_token) {
+        tokenRef.current = session.access_token;
+        setUser(mapSupabaseUser(session.user));
+        void refreshAccessProfile();
+      } else if (event === 'SIGNED_OUT') {
+        tokenRef.current = null;
+        setUser(null);
+        setAccessProfile(null);
+        setModules(DEFAULT_MODULE_CONFIGS);
+      }
       setAuthReady(true);
     });
 
@@ -230,189 +328,506 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchBootstrapStatus, refreshAccessProfile]);
 
-  const signInWithEmail = async (email: string, password: string) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    setAuthBusy(true);
-    try {
-      if (supabase) {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
-        if (error) throw error;
-        if (data.user) {
-          setUser(mapSupabaseUser(data.user));
-        }
-        return;
-      }
+  // Automatic session revocation watcher: poll server + window focus + Supabase Realtime
+  useEffect(() => {
+    if (!accessProfile || !isProfileAccessGranted(accessProfile)) return;
 
-      const accounts = readLocalAccounts();
-      const matched = accounts.find(
-        (acc) => acc.email.toLowerCase() === normalizedEmail,
-      );
-      if (!matched) {
-        throw new Error('No account found for this email. Please sign up first.');
-      }
-      const candidateHash = await hashLocalPassword(password, matched.salt);
-      if (candidateHash !== matched.passwordHash) {
-        throw new Error('Incorrect email or password.');
-      }
+    const intervalId = window.setInterval(() => {
+      void refreshAccessProfile();
+    }, 15_000);
 
-      const signedInUser: WorkspaceUser = {
-        uid: matched.uid,
-        displayName: matched.displayName,
-        email: matched.email,
-        photoURL: null,
-        emailVerified: true,
-        isAnonymous: false,
-      };
-      setUser(signedInUser);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(signedInUser));
-      } catch {
-        // Ignore storage quota errors
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAccessProfile();
       }
-    } finally {
-      setAuthBusy(false);
+    };
+    window.addEventListener('focus', handleVisibility);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+    if (supabase) {
+      channel = supabase
+        .channel(`profile-guard-${accessProfile.id}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'user_profiles',
+            filter: `id=eq.${accessProfile.id}`,
+          },
+          () => {
+            void refreshAccessProfile();
+          },
+        )
+        .subscribe();
     }
-  };
 
-  const signUpWithEmail = async (
-    email: string,
-    password: string,
-    fullName?: string,
-  ): Promise<EmailSignUpResult> => {
-    const normalizedEmail = email.trim().toLowerCase();
-    const trimmedName = fullName?.trim() || normalizedEmail.split('@')[0] || 'Operator';
-    setAuthBusy(true);
-    try {
-      if (supabase) {
-        const { data, error } = await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: trimmedName
-            ? { data: { full_name: trimmedName } }
-            : undefined,
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisibility);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (supabase && channel) {
+        void supabase.removeChannel(channel);
+      }
+    };
+  }, [accessProfile, refreshAccessProfile]);
+
+  const bootstrapSuperAdmin = useCallback(
+    async (payload: {
+      fullName: string;
+      email: string;
+      password: string;
+      passcode?: string;
+    }) => {
+      setAuthBusy(true);
+      try {
+        const res = await fetch('/api/auth/bootstrap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
         });
-        if (error) throw error;
-        if (
-          data.user &&
-          Array.isArray(data.user.identities) &&
-          data.user.identities.length === 0
-        ) {
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
           throw new Error(
-            'An account with this email already exists. Please log in instead.',
+            typeof data.error === 'string'
+              ? data.error
+              : 'Unable to complete Super Admin setup.',
           );
         }
-        if (data.session?.user) {
-          setUser(mapSupabaseUser(data.session.user));
-          return { needsEmailConfirmation: false };
+        tokenRef.current = String(data.token || '');
+        const nextProfile = data.profile as UserAccessProfile;
+        setAccessProfile(nextProfile);
+        setUser(profileToWorkspaceUser(nextProfile));
+        if (Array.isArray(data.modules)) {
+          setModules(data.modules as ModuleConfig[]);
         }
-        return { needsEmailConfirmation: true };
+        setRevocationNotice(null);
+        await fetchBootstrapStatus();
+      } finally {
+        setAuthBusy(false);
       }
+    },
+    [fetchBootstrapStatus],
+  );
 
-      const accounts = readLocalAccounts();
-      const exists = accounts.some(
-        (acc) => acc.email.toLowerCase() === normalizedEmail,
-      );
-      if (exists) {
+  const signUpWithEmail = useCallback(
+    async (
+      email: string,
+      password: string,
+      fullName?: string,
+    ): Promise<EmailSignUpResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      const trimmedName =
+        fullName?.trim() || normalizedEmail.split('@')[0] || 'Operator';
+      setAuthBusy(true);
+      setRevocationNotice(null);
+      try {
+        if (supabase) {
+          const { data, error } = await supabase.auth.signUp({
+            email: normalizedEmail,
+            password,
+            options: {
+              emailRedirectTo: window.location.origin,
+              data: { full_name: trimmedName },
+            },
+          });
+          if (error) throw error;
+          if (
+            data.user &&
+            Array.isArray(data.user.identities) &&
+            data.user.identities.length === 0
+          ) {
+            throw new Error(
+              'An account with this email already exists. Please log in instead.',
+            );
+          }
+
+          setPendingVerificationEmail(normalizedEmail);
+
+          if (data.session?.access_token && data.session.user) {
+            tokenRef.current = data.session.access_token;
+            setUser(mapSupabaseUser(data.session.user));
+            await refreshAccessProfile();
+            return {
+              needsEmailConfirmation: !data.session.user.email_confirmed_at,
+              needsAdminApproval: true,
+            };
+          }
+
+          return {
+            needsEmailConfirmation: true,
+            needsAdminApproval: true,
+          };
+        }
+
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: trimmedName,
+            email: normalizedEmail,
+            password,
+          }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Unable to create account.',
+          );
+        }
+
+        const previewCode =
+          typeof data.previewVerificationToken === 'string'
+            ? data.previewVerificationToken
+            : undefined;
+        setPendingVerificationEmail(normalizedEmail);
+        setPreviewVerificationToken(previewCode ?? null);
+
+        // If user is not already signed in as an admin, show pending email verification profile
+        if (!tokenRef.current && data.profile) {
+          setAccessProfile(data.profile as UserAccessProfile);
+        }
+
+        window.dispatchEvent(new Event(SYSTEM_USERS_UPDATED_EVENT));
+        return {
+          needsEmailConfirmation: true,
+          needsAdminApproval: true,
+          previewVerificationToken: previewCode,
+        };
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [refreshAccessProfile],
+  );
+
+  const verifyEmailToken = useCallback(async (token: string) => {
+    setAuthBusy(true);
+    try {
+      const res = await fetch('/api/auth/verify-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token.trim() }),
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) {
         throw new Error(
-          'An account with this email already exists. Please log in instead.',
+          typeof data.error === 'string'
+            ? data.error
+            : 'Invalid or expired verification code.',
         );
       }
-
-      const salt = generateSalt();
-      const passwordHash = await hashLocalPassword(password, salt);
-      const newRecord: LocalAccountRecord = {
-        uid: `local_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`,
-        displayName: trimmedName,
-        email: normalizedEmail,
-        salt,
-        passwordHash,
-        createdAt: new Date().toISOString(),
-      };
-      saveLocalAccounts([newRecord, ...accounts]);
-      registerLocalUserInDirectory(trimmedName, normalizedEmail);
-
-      const createdUser: WorkspaceUser = {
-        uid: newRecord.uid,
-        displayName: newRecord.displayName,
-        email: newRecord.email,
-        photoURL: null,
-        emailVerified: true,
-        isAnonymous: false,
-      };
-      setUser(createdUser);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(createdUser));
-      } catch {
-        // Ignore storage quota errors
+      if (data.profile) {
+        setAccessProfile(data.profile as UserAccessProfile);
       }
-      return { needsEmailConfirmation: false };
+      setPreviewVerificationToken(null);
+      window.dispatchEvent(new Event(SYSTEM_USERS_UPDATED_EVENT));
     } finally {
       setAuthBusy(false);
     }
-  };
+  }, []);
 
-  const signIn = async () => {
+  const resendVerificationEmail = useCallback(async (email: string) => {
+    const normalizedEmail = email.trim().toLowerCase();
     setAuthBusy(true);
     try {
       if (supabase) {
-        throw new Error('Please sign in with your email and password.');
+        const { error } = await supabase.auth.resend({
+          type: 'signup',
+          email: normalizedEmail,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) throw error;
+        return {};
       }
 
-      await new Promise((r) => setTimeout(r, 250));
-      const localOperator: WorkspaceUser = {
-        uid: 'user_local_demo',
-        displayName: 'IEB Vannda',
-        email: 'ieb.vannda@gmail.com',
-        photoURL: null,
-        emailVerified: true,
-        isAnonymous: false,
-      };
-      setUser(localOperator);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(localOperator));
-      } catch {
-        // Ignore storage quota errors
-      }
+      const res = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      const data = await parseJsonSafe(res);
+      const token =
+        typeof data.previewVerificationToken === 'string'
+          ? data.previewVerificationToken
+          : undefined;
+      if (token) setPreviewVerificationToken(token);
+      return { previewVerificationToken: token };
     } finally {
       setAuthBusy(false);
     }
-  };
+  }, []);
 
-  const signOut = async () => {
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const normalizedEmail = email.trim().toLowerCase();
+      setAuthBusy(true);
+      setRevocationNotice(null);
+      try {
+        if (supabase) {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password,
+          });
+          if (error) throw error;
+          if (data.session?.access_token && data.user) {
+            tokenRef.current = data.session.access_token;
+            setUser(mapSupabaseUser(data.user));
+            await refreshAccessProfile();
+          }
+          return;
+        }
+
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: normalizedEmail, password }),
+        });
+        const data = await parseJsonSafe(res);
+
+        if (res.status === 403 && data.profile) {
+          const gatedProfile = data.profile as UserAccessProfile;
+          setAccessProfile(gatedProfile);
+          setUser(null);
+          if (typeof data.previewVerificationToken === 'string') {
+            setPreviewVerificationToken(data.previewVerificationToken);
+            setPendingVerificationEmail(gatedProfile.email);
+          }
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Access not yet approved.',
+          );
+        }
+
+        if (!res.ok) {
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Invalid email or password.',
+          );
+        }
+
+        tokenRef.current = String(data.token || '');
+        const nextProfile = data.profile as UserAccessProfile;
+        setAccessProfile(nextProfile);
+        setUser(profileToWorkspaceUser(nextProfile));
+        if (Array.isArray(data.modules)) {
+          setModules(data.modules as ModuleConfig[]);
+        }
+        setPendingVerificationEmail(null);
+        setPreviewVerificationToken(null);
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [refreshAccessProfile],
+  );
+
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<ForgotPasswordResult> => {
+      const normalizedEmail = email.trim().toLowerCase();
+      setAuthBusy(true);
+      try {
+        if (supabase) {
+          const { error } = await supabase.auth.resetPasswordForEmail(
+            normalizedEmail,
+            { redirectTo: window.location.origin },
+          );
+          if (error) throw error;
+          return {
+            message:
+              'Password reset email sent. Follow the link in your inbox to set a new password.',
+          };
+        }
+
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: normalizedEmail }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Unable to initiate password reset.',
+          );
+        }
+        return {
+          message:
+            typeof data.message === 'string'
+              ? data.message
+              : 'Password reset instructions have been issued.',
+          previewResetToken:
+            typeof data.previewResetToken === 'string'
+              ? data.previewResetToken
+              : undefined,
+        };
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [],
+  );
+
+  const completePasswordReset = useCallback(
+    async (newPassword: string, resetToken?: string) => {
+      setAuthBusy(true);
+      try {
+        if (supabase) {
+          const { error } = await supabase.auth.updateUser({
+            password: newPassword,
+          });
+          if (error) throw error;
+          setIsPasswordRecovery(false);
+          return;
+        }
+
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: resetToken || '', newPassword }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Unable to reset password.',
+          );
+        }
+        setIsPasswordRecovery(false);
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [],
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      setAuthBusy(true);
+      try {
+        if (supabase) {
+          const email = accessProfile?.email || user?.email;
+          if (!email) {
+            throw new Error('No active user email found.');
+          }
+          // Re-verify current password before rotating
+          const { error: verifyErr } = await supabase.auth.signInWithPassword({
+            email,
+            password: currentPassword,
+          });
+          if (verifyErr) {
+            throw new Error('Current password is incorrect.');
+          }
+          const { error } = await supabase.auth.updateUser({
+            password: newPassword,
+          });
+          if (error) throw error;
+          return;
+        }
+
+        const res = await authFetch('/api/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok) {
+          throw new Error(
+            typeof data.error === 'string'
+              ? data.error
+              : 'Unable to update password.',
+          );
+        }
+        if (typeof data.token === 'string') {
+          tokenRef.current = data.token;
+        }
+        if (data.profile) {
+          setAccessProfile(data.profile as UserAccessProfile);
+        }
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [accessProfile?.email, authFetch, user?.email],
+  );
+
+  const signIn = useCallback(async () => {
+    throw new Error('Please sign in with your verified email and password.');
+  }, []);
+
+  const signOut = useCallback(async () => {
     setAuthBusy(true);
     try {
       if (supabase) {
         await supabase.auth.signOut();
-        setUser(null);
-        return;
+      } else if (tokenRef.current) {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${tokenRef.current}` },
+        }).catch(() => {});
       }
-
-      await new Promise((r) => setTimeout(r, 200));
+      tokenRef.current = null;
       setUser(null);
-      try {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // Ignore storage errors
-      }
+      setAccessProfile(null);
+      setModules(DEFAULT_MODULE_CONFIGS);
+      setPendingVerificationEmail(null);
+      setPreviewVerificationToken(null);
+      setIsPasswordRecovery(false);
     } finally {
       setAuthBusy(false);
     }
-  };
+  }, []);
+
+  const accessGateReason = useMemo(
+    () => getAccessGateReason(accessProfile),
+    [accessProfile],
+  );
+  const isAccessGranted = useMemo(
+    () => isProfileAccessGranted(accessProfile),
+    [accessProfile],
+  );
+  const isAdmin = useMemo(
+    () => isWorkspaceAdminProfile(accessProfile),
+    [accessProfile],
+  );
 
   return (
     <FirebaseContext.Provider
       value={{
         user,
+        accessProfile,
+        modules,
+        bootstrapStatus,
+        accessGateReason,
+        isAccessGranted,
+        isAdmin,
+        isPasswordRecovery,
+        revocationNotice,
+        pendingVerificationEmail,
+        previewVerificationToken,
         authReady,
         authBusy,
+        authFetch,
+        refreshAccessProfile,
+        bootstrapSuperAdmin,
         signIn,
         signInWithEmail,
         signUpWithEmail,
+        verifyEmailToken,
+        resendVerificationEmail,
+        requestPasswordReset,
+        completePasswordReset,
+        changePassword,
+        clearRevocationNotice: () => setRevocationNotice(null),
+        clearPasswordRecovery: () => setIsPasswordRecovery(false),
         signOut,
       }}
     >

@@ -22,6 +22,9 @@ import { LiquidGlassButton } from './LiquidGlassButton';
 interface SidebarNavProps {
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
+  allowedViews?: ReadonlySet<WorkspaceView>;
+  userRoleLabel?: string;
+  userDepartmentLabel?: string;
   pendingCount: number;
   openTicketCount: number;
   suspiciousCount: number;
@@ -84,6 +87,9 @@ export const WORKSPACE_NAV_ITEMS: NavItemConfig[] = SIDEBAR_NAV_GROUPS.flatMap(
 export function SidebarNav({
   activeView,
   onSelectView,
+  allowedViews,
+  userRoleLabel,
+  userDepartmentLabel,
   pendingCount,
   openTicketCount,
   suspiciousCount,
@@ -167,7 +173,14 @@ export function SidebarNav({
             aria-label="Workspace navigation"
             className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
           >
-            {SIDEBAR_NAV_GROUPS.map((group, groupIdx) => (
+            {SIDEBAR_NAV_GROUPS.map((group) => ({
+              ...group,
+              items: allowedViews
+                ? group.items.filter((item) => allowedViews.has(item.id))
+                : group.items,
+            }))
+              .filter((group) => group.items.length > 0)
+              .map((group, groupIdx) => (
               <div
                 key={group.label}
                 className={
@@ -242,10 +255,12 @@ export function SidebarNav({
             <div className="glass-subcard p-3">
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
                 <ShieldCheck className="w-4 h-4 text-[var(--accent-lime-ink)] shrink-0" />
-                <span>Secure Access</span>
+                <span className="truncate">
+                  {userRoleLabel || 'Secure Access'}
+                </span>
               </div>
-              <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed">
-                Role-based permissions enabled
+              <p className="text-[11px] text-[var(--text-muted)] mt-1 leading-relaxed truncate">
+                {userDepartmentLabel || 'Role-based permissions enabled'}
               </p>
             </div>
           )}

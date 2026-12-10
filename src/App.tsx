@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  Lock,
   RefreshCw,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -35,9 +36,12 @@ import {
   WORKSPACE_VIEW_META,
   type TopBarNotificationItem,
 } from './components/TopBar';
+import { ProtectedAccessGate } from './components/ProtectedAccessGate';
 import { UserManagementView } from './components/UserManagementView';
+import { UserProfileDashboard } from './components/UserProfileDashboard';
 import { VolumeRiskView } from './components/VolumeRiskView';
 import { useFirebaseAuth } from './contexts/FirebaseContext';
+import { getAccessibleModules, hasPermission } from './utils/rbacLogic';
 
 import { isSupabaseConfigured } from './lib/supabase';
 import {
@@ -226,15 +230,24 @@ export default function App() {
   );
   const {
     user,
+    accessProfile,
+    modules,
+    isAccessGranted,
+    isPasswordRecovery,
     authReady,
     authBusy,
     signInWithEmail,
     signUpWithEmail,
+    verifyEmailToken,
+    requestPasswordReset,
+    completePasswordReset,
+    refreshAccessProfile,
     signOut,
   } = useFirebaseAuth();
   const [cloudError, setCloudError] = useState<Error | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signup');
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [onboardModalOpen, setOnboardModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
@@ -300,9 +313,9 @@ export default function App() {
     });
   };
 
-  // Hydrate workspace from Supabase when configured
+  // Hydrate workspace from Supabase only after verified + admin-approved access is granted
   useEffect(() => {
-    if (!isSupabaseConfigured || !authReady) return;
+    if (!isSupabaseConfigured || !authReady || !isAccessGranted) return;
     let active = true;
 
     loadWorkspaceFromSupabase()
@@ -337,7 +350,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [authReady, user?.uid]);
+  }, [authReady, isAccessGranted, user?.uid]);
 
   // Persist workspace state
   useEffect(() => {
@@ -459,12 +472,32 @@ export default function App() {
     [rails, projects, tickets, kpiUnits, keyTickets, slaPulseTick],
   );
 
+  const allowedViewList = useMemo(
+    () => getAccessibleModules(accessProfile, modules),
+    [accessProfile, modules],
+  );
+
+  const allowedViews = useMemo(
+    () => new Set<WorkspaceView>(allowedViewList),
+    [allowedViewList],
+  );
+
+  const canCreateMerchant = hasPermission(accessProfile, 'create_merchant');
+
+  // Keep activeView pointed to an authorized module whenever roles/modules update
+  useEffect(() => {
+    if (!isAccessGranted) return;
+    if (allowedViewList.length > 0 && !allowedViews.has(activeView)) {
+      setActiveView(allowedViewList[0]);
+    }
+  }, [isAccessGranted, allowedViewList, allowedViews, activeView]);
+
   const topBarNotifications = useMemo<TopBarNotificationItem[]>(() => {
     const now = new Date();
     const slaBreaches = keyTickets.filter(
       (t) => evaluateSupportTicketSla(t, now).status === 'Overdue',
     ).length;
-    return [
+    const allItems: TopBarNotificationItem[] = [
       {
         id: 'notif-alerts',
         label: 'Unacknowledged suspicious alerts',
@@ -494,12 +527,14 @@ export default function App() {
         targetView: 'projects',
       },
     ];
+    return allItems.filter((item) => allowedViews.has(item.targetView));
   }, [
     keyTickets,
     unacknowledgedAlertCount,
     pendingRequestCount,
     opsSummary.atRiskProjects,
     slaPulseTick,
+    allowedViews,
   ]);
 
   const mergedTrendData = useMemo(() => {
@@ -1374,14 +1409,61 @@ export default function App() {
     );
   }
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
+        <div className="glass-modal rounded-3xl px-6 py-5 flex items-center gap-3.5 max-w-sm w-full">
+          <div className="w-9 h-9 rounded-full bg-[#3ee5ff]/15 text-[var(--accent-cyan-ink)] flex items-center justify-center shrink-0">
+            <RefreshCw className="w-4 h-4 animate-spin" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-[var(--text-primary)]">
+              Verifying Workspace Session
+            </p>
+            <p className="text-xs text-[var(--text-muted)]">
+              Checking account approval &amp; RBAC permissions...
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Protected route gate: never mount confidential merchant data before verified + approved access
+  if (!isAccessGranted || isPasswordRecovery) {
+    return (
+      <>
+        <ProtectedAccessGate onNotify={setToastMessage} />
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-8 right-6 z-50 glass-modal border-[#9be92b]/55 px-4 py-2.5 rounded-full flex items-center gap-3 max-w-sm"
+          >
+            <div className="w-7 h-7 rounded-full bg-[#9be92b]/15 text-[var(--accent-lime-ink)] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+            <span className="text-xs font-medium text-[var(--text-primary)]">
+              {toastMessage}
+            </span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   const activeViewMeta =
     WORKSPACE_VIEW_META[activeView] ?? WORKSPACE_VIEW_META.portfolio;
+  const isCurrentModuleAllowed = allowedViews.has(activeView);
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       <SidebarNav
         activeView={activeView}
         onSelectView={setActiveView}
+        allowedViews={allowedViews}
+        userRoleLabel={accessProfile?.role}
+        userDepartmentLabel={accessProfile?.department}
         pendingCount={pendingRequestCount}
         openTicketCount={opsSummary.openTickets}
         suspiciousCount={unacknowledgedAlertCount}
@@ -1397,6 +1479,7 @@ export default function App() {
           onSelectView={setActiveView}
           onToggleMobileNav={() => setMobileNavOpen((prev) => !prev)}
           onOpenOnboardModal={() => setOnboardModalOpen(true)}
+          canCreateMerchant={canCreateMerchant}
           notifications={topBarNotifications}
           theme={theme}
           onToggleTheme={handleToggleTheme}
@@ -1404,6 +1487,7 @@ export default function App() {
           authReady={authReady}
           authBusy={authBusy}
           onOpenSignUp={handleOpenSignUp}
+          onOpenProfile={() => setProfileModalOpen(true)}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -1451,6 +1535,33 @@ export default function App() {
             )}
           </div>
 
+          {!isCurrentModuleAllowed ? (
+            <div className="glass-card rounded-3xl p-8 max-w-xl mx-auto my-8 text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#e83e91]/15 text-[var(--accent-pink-ink)] flex items-center justify-center mx-auto">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-lg font-extrabold text-[var(--text-primary)]">
+                  Module Access Restricted
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  This module is currently disabled or not authorized for your assigned role ({accessProfile?.role}). Contact a Super Admin or Deputy Head to request access.
+                </p>
+              </div>
+              {allowedViewList.length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveView(allowedViewList[0])}
+                    className="glass-capsule-btn glass-capsule-btn-cyan px-4 py-2 text-xs font-bold"
+                  >
+                    Return to Authorized Workspace
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
           {activeView === 'portfolio' && (
             <ExecutiveDashboardView
               period={executivePeriod}
@@ -1588,7 +1699,10 @@ export default function App() {
           )}
 
           {activeView === 'users' && (
-            <UserManagementView onNotify={setToastMessage} />
+            <UserManagementView
+              onNotify={setToastMessage}
+              onModulesChanged={refreshAccessProfile}
+            />
           )}
 
           {activeView === 'audit' && <AuditTrailView logs={auditLogs} />}
@@ -1616,9 +1730,11 @@ export default function App() {
               onNotify={setToastMessage}
             />
           )}
+            </>
+          )}
         </main>
 
-        {activeView === 'merchants' && (
+        {isCurrentModuleAllowed && activeView === 'merchants' && (
           <BottomActionRibbon
             onImportFile={handleImportFile}
             onDownloadTemplate={handleDownloadTemplate}
@@ -1637,15 +1753,25 @@ export default function App() {
         onNotify={setToastMessage}
       />
 
-      {/* Onboard Merchant Modal */}
-      <OnboardMerchantModal
-        isOpen={onboardModalOpen}
-        existingMerchants={merchants}
-        onClose={() => setOnboardModalOpen(false)}
-        onCreateMerchant={handleCreateMerchant}
+      {/* Onboard Merchant Modal (guarded by create_merchant permission) */}
+      {canCreateMerchant && (
+        <OnboardMerchantModal
+          isOpen={onboardModalOpen}
+          existingMerchants={merchants}
+          onClose={() => setOnboardModalOpen(false)}
+          onCreateMerchant={handleCreateMerchant}
+        />
+      )}
+
+      {/* User Account, Permissions & Password Security Dashboard */}
+      <UserProfileDashboard
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        onSelectView={setActiveView}
+        onNotify={setToastMessage}
       />
 
-      {/* User Sign Up / Log In Modal */}
+      {/* User Sign Up / Log In / Password Reset Modal */}
       <SupabaseAuthModal
         open={authModalOpen}
         initialMode={authModalMode}
@@ -1653,6 +1779,9 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onSignIn={signInWithEmail}
         onSignUp={signUpWithEmail}
+        onVerifyEmail={verifyEmailToken}
+        onRequestPasswordReset={requestPasswordReset}
+        onCompletePasswordReset={completePasswordReset}
         onNotify={setToastMessage}
       />
 

@@ -31,6 +31,7 @@ interface TopBarProps {
   onSelectView: (view: WorkspaceView) => void;
   onToggleMobileNav: () => void;
   onOpenOnboardModal: () => void;
+  canCreateMerchant?: boolean;
   notifications: TopBarNotificationItem[];
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -38,6 +39,7 @@ interface TopBarProps {
   authReady: boolean;
   authBusy: boolean;
   onOpenSignUp: () => void;
+  onOpenProfile?: () => void;
   onSignOut: () => void;
 }
 
@@ -111,6 +113,7 @@ export function TopBar({
   onSelectView,
   onToggleMobileNav,
   onOpenOnboardModal,
+  canCreateMerchant = true,
   notifications,
   theme,
   onToggleTheme,
@@ -118,6 +121,7 @@ export function TopBar({
   authReady,
   authBusy,
   onOpenSignUp,
+  onOpenProfile,
   onSignOut,
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
@@ -280,44 +284,54 @@ export function TopBar({
             )}
           </div>
 
-          <LiquidGlassButton
-            size="sm"
-            accent="lime"
-            onClick={onOpenOnboardModal}
-          >
-            <Plus className="w-3.5 h-3.5 text-[var(--accent-lime-ink)]" />
-            <span className="sm:hidden">Add</span>
-            <span className="hidden sm:inline">Onboard Merchant</span>
-          </LiquidGlassButton>
+          {canCreateMerchant && (
+            <LiquidGlassButton
+              size="sm"
+              accent="lime"
+              onClick={onOpenOnboardModal}
+            >
+              <Plus className="w-3.5 h-3.5 text-[var(--accent-lime-ink)]" />
+              <span className="sm:hidden">Add</span>
+              <span className="hidden sm:inline">Onboard Merchant</span>
+            </LiquidGlassButton>
+          )}
 
           {/* Unified Account / Sign Up Control */}
           {user ? (
             <div className="snail-btn-wrap shrink-0">
               <div data-size="sm" className="snail-btn snail-glass-pill">
                 <div className="snail-btn-inner">
-                  {sanitizeHttpUrl(user.photoURL) ? (
-                    <img
-                      src={sanitizeHttpUrl(user.photoURL)!}
-                      alt={operatorLabel}
-                      referrerPolicy="no-referrer"
-                      className="w-6 h-6 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-6 h-6 rounded-full bg-sky-500/20 text-[var(--accent-cyan-ink)] text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                      {operatorInitials}
+                  <button
+                    type="button"
+                    onClick={onOpenProfile}
+                    title="Open User Account & Security Dashboard"
+                    aria-label="Open User Account & Security Dashboard"
+                    className="flex items-center gap-2 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b] rounded-full"
+                  >
+                    {sanitizeHttpUrl(user.photoURL) ? (
+                      <img
+                        src={sanitizeHttpUrl(user.photoURL)!}
+                        alt={operatorLabel}
+                        referrerPolicy="no-referrer"
+                        className="w-6 h-6 rounded-full object-cover shrink-0"
+                      />
+                    ) : (
+                      <span className="w-6 h-6 rounded-full bg-sky-500/20 text-[var(--accent-cyan-ink)] text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                        {operatorInitials}
+                      </span>
+                    )}
+                    <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[120px] truncate">
+                      {operatorLabel}
                     </span>
-                  )}
-                  <span className="hidden md:inline text-xs font-semibold text-[var(--text-primary)] max-w-[120px] truncate">
-                    {operatorLabel}
-                  </span>
+                  </button>
                   {authReady && (
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={onOpenSignUp}
                         disabled={authBusy}
-                        title="Sign up another user"
-                        aria-label="Sign up another user"
+                        title="Register another staff account"
+                        aria-label="Register another staff account"
                         className="p-1.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 text-[var(--accent-cyan-ink)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9be92b]"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
