@@ -97,4 +97,6 @@ export interface BootstrapStatusResponse {
   mode: 'supabase' | 'local-server';
   requiresBootstrap: boolean;
   hasPasscodeEnv: boolean;
+  schemaReady?: boolean;
+  schemaNotice?: string | null;
 }

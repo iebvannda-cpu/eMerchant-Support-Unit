@@ -234,6 +234,7 @@ export default function App() {
     modules,
     isAccessGranted,
     isPasswordRecovery,
+    revocationNotice,
     authReady,
     authBusy,
     signInWithEmail,
@@ -242,6 +243,8 @@ export default function App() {
     requestPasswordReset,
     completePasswordReset,
     refreshAccessProfile,
+    clearRevocationNotice,
+    clearPasswordRecovery,
     signOut,
   } = useFirebaseAuth();
   const [cloudError, setCloudError] = useState<Error | null>(null);
@@ -491,6 +494,13 @@ export default function App() {
       setActiveView(allowedViewList[0]);
     }
   }, [isAccessGranted, allowedViewList, allowedViews, activeView]);
+
+  // Surface automatic session revocation notice if an admin disables the active user
+  useEffect(() => {
+    if (!revocationNotice) return;
+    setToastMessage(revocationNotice);
+    clearRevocationNotice();
+  }, [revocationNotice, clearRevocationNotice]);
 
   const topBarNotifications = useMemo<TopBarNotificationItem[]>(() => {
     const now = new Date();
@@ -1418,10 +1428,10 @@ export default function App() {
           </div>
           <div>
             <p className="text-sm font-bold text-[var(--text-primary)]">
-              Verifying Workspace Session
+              Verifying Session
             </p>
             <p className="text-xs text-[var(--text-muted)]">
-              Checking account approval &amp; RBAC permissions...
+              Checking account approval &amp; permissions...
             </p>
           </div>
         </div>
@@ -1429,11 +1439,15 @@ export default function App() {
     );
   }
 
-  // Protected route gate: never mount confidential merchant data before verified + approved access
+  // Protected route gate: never expose confidential merchant data before verified + approved access
   if (!isAccessGranted || isPasswordRecovery) {
     return (
       <>
-        <ProtectedAccessGate onNotify={setToastMessage} />
+        <ProtectedAccessGate
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onNotify={setToastMessage}
+        />
         {toastMessage && (
           <div
             role="status"
@@ -1773,15 +1787,21 @@ export default function App() {
 
       {/* User Sign Up / Log In / Password Reset Modal */}
       <SupabaseAuthModal
-        open={authModalOpen}
-        initialMode={authModalMode}
+        open={authModalOpen || isPasswordRecovery}
+        initialMode={isPasswordRecovery ? 'reset' : authModalMode}
         busy={authBusy}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          if (isPasswordRecovery) clearPasswordRecovery();
+        }}
         onSignIn={signInWithEmail}
         onSignUp={signUpWithEmail}
         onVerifyEmail={verifyEmailToken}
         onRequestPasswordReset={requestPasswordReset}
-        onCompletePasswordReset={completePasswordReset}
+        onCompletePasswordReset={async (newPw, token) => {
+          await completePasswordReset(newPw, token);
+          clearPasswordRecovery();
+        }}
         onNotify={setToastMessage}
       />
 

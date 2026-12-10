@@ -159,6 +159,10 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
   // Server-verified Bearer token kept strictly in JS memory (never localStorage/sessionStorage)
   const tokenRef = useRef<string | null>(null);
+  const refreshInFlightRef = useRef<{
+    token: string;
+    promise: Promise<{ ok: boolean; profile: UserAccessProfile | null; error?: string }>;
+  } | null>(null);
 
   const forceRevokeSession = useCallback(async (reason: string) => {
     tokenRef.current = null;
@@ -178,7 +182,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const getActiveToken = useCallback(async (): Promise<string | null> => {
     if (supabase) {
       const { data } = await supabase.auth.getSession();
-      const sbToken = data.session?.access_token ?? null;
+      const sbToken = data.session?.access_token ?? tokenRef.current;
       tokenRef.current = sbToken;
       return sbToken;
     }
@@ -213,50 +217,87 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     [forceRevokeSession, getActiveToken],
   );
 
-  const refreshAccessProfile = useCallback(async () => {
-    const token = await getActiveToken();
-    if (!token) {
-      setAccessProfile(null);
-      setUser(null);
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/access/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await parseJsonSafe(res);
-
-      if (res.status === 403 && (data.revoked === true || data.code === 'ACCOUNT_DISABLED')) {
-        await forceRevokeSession(
-          typeof data.error === 'string'
-            ? data.error
-            : 'Your account has been disabled and your session was revoked.',
-        );
-        return;
+  const fetchAccessProfileInternal = useCallback(
+    async (
+      explicitToken?: string,
+    ): Promise<{ ok: boolean; profile: UserAccessProfile | null; error?: string }> => {
+      const token = explicitToken ?? (await getActiveToken());
+      if (!token) {
+        setAccessProfile(null);
+        setUser(null);
+        return { ok: false, profile: null, error: 'Not authenticated.' };
       }
 
-      if (!res.ok || !data.profile) {
-        if (res.status === 401) {
-          await forceRevokeSession(
-            typeof data.error === 'string'
-              ? data.error
-              : 'Your session has expired. Please log in again.',
-          );
+      if (refreshInFlightRef.current?.token === token) {
+        return refreshInFlightRef.current.promise;
+      }
+
+      const run = (async (): Promise<{
+        ok: boolean;
+        profile: UserAccessProfile | null;
+        error?: string;
+      }> => {
+
+        try {
+          const res = await fetch('/api/access/me', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const data = await parseJsonSafe(res);
+
+          if (
+            res.status === 403 &&
+            (data.revoked === true || data.code === 'ACCOUNT_DISABLED')
+          ) {
+            const reason =
+              typeof data.error === 'string'
+                ? data.error
+                : 'Your account has been disabled and your session was revoked.';
+            await forceRevokeSession(reason);
+            return { ok: false, profile: null, error: reason };
+          }
+
+          if (!res.ok || !data.profile) {
+            const errMsg =
+              typeof data.error === 'string'
+                ? data.error
+                : 'Unable to verify your workspace access profile.';
+            if (res.status === 401) {
+              await forceRevokeSession(errMsg);
+            }
+            return { ok: false, profile: null, error: errMsg };
+          }
+
+          const nextProfile = data.profile as UserAccessProfile;
+          setAccessProfile(nextProfile);
+          setUser(profileToWorkspaceUser(nextProfile));
+          if (Array.isArray(data.modules) && data.modules.length > 0) {
+            setModules(data.modules as ModuleConfig[]);
+          }
+          return { ok: true, profile: nextProfile };
+        } catch {
+          return {
+            ok: false,
+            profile: null,
+            error: 'Unable to reach workspace authentication server.',
+          };
         }
-        return;
-      }
+      })();
 
-      const nextProfile = data.profile as UserAccessProfile;
-      setAccessProfile(nextProfile);
-      setUser(profileToWorkspaceUser(nextProfile));
-      if (Array.isArray(data.modules) && data.modules.length > 0) {
-        setModules(data.modules as ModuleConfig[]);
+      refreshInFlightRef.current = { token, promise: run };
+      try {
+        return await run;
+      } finally {
+        if (refreshInFlightRef.current?.promise === run) {
+          refreshInFlightRef.current = null;
+        }
       }
-    } catch {
-      // Keep current state on transient network failure
-    }
-  }, [forceRevokeSession, getActiveToken]);
+    },
+    [forceRevokeSession, getActiveToken],
+  );
+
+  const refreshAccessProfile = useCallback(async () => {
+    await fetchAccessProfileInternal();
+  }, [fetchAccessProfileInternal]);
 
   const fetchBootstrapStatus = useCallback(async () => {
     try {
@@ -288,7 +329,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           if (data.session?.user && data.session.access_token) {
             tokenRef.current = data.session.access_token;
             setUser(mapSupabaseUser(data.session.user));
-            await refreshAccessProfile();
+            await fetchAccessProfileInternal(data.session.access_token);
           }
         } catch {
           // Ignore init errors
@@ -314,7 +355,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       if (session?.user && session.access_token) {
         tokenRef.current = session.access_token;
         setUser(mapSupabaseUser(session.user));
-        void refreshAccessProfile();
+        void fetchAccessProfileInternal(session.access_token);
       } else if (event === 'SIGNED_OUT') {
         tokenRef.current = null;
         setUser(null);
@@ -328,7 +369,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [fetchBootstrapStatus, refreshAccessProfile]);
+  }, [fetchBootstrapStatus, fetchAccessProfileInternal]);
 
   // Automatic session revocation watcher: poll server + window focus + Supabase Realtime
   useEffect(() => {
@@ -574,11 +615,25 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
             email: normalizedEmail,
             password,
           });
-          if (error) throw error;
-          if (data.session?.access_token && data.user) {
-            tokenRef.current = data.session.access_token;
-            setUser(mapSupabaseUser(data.user));
-            await refreshAccessProfile();
+          if (error) {
+            if (error.message.toLowerCase().includes('email not confirmed')) {
+              setPendingVerificationEmail(normalizedEmail);
+            }
+            throw error;
+          }
+          if (!data.session?.access_token || !data.user) {
+            throw new Error(
+              'Sign-in did not return an active session. Please verify your email and try again.',
+            );
+          }
+
+          tokenRef.current = data.session.access_token;
+          setUser(mapSupabaseUser(data.user));
+          const result = await fetchAccessProfileInternal(data.session.access_token);
+          if (!result.ok) {
+            throw new Error(
+              result.error || 'Unable to verify your workspace access profile.',
+            );
           }
           return;
         }
@@ -626,7 +681,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setAuthBusy(false);
       }
     },
-    [refreshAccessProfile],
+    [fetchAccessProfileInternal],
   );
 
   const requestPasswordReset = useCallback(

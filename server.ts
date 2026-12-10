@@ -42,9 +42,18 @@ const SUPABASE_URL = (
 const SUPABASE_SERVICE_ROLE_KEY = (
   process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 ).trim();
+const SUPABASE_ANON_KEY = (
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  ''
+).trim();
 
 const USE_SUPABASE_ADMIN =
   SUPABASE_URL.startsWith('https://') && SUPABASE_SERVICE_ROLE_KEY.length > 0;
+const USE_SUPABASE_AUTH =
+  SUPABASE_URL.startsWith('https://') &&
+  (SUPABASE_SERVICE_ROLE_KEY.length > 0 || SUPABASE_ANON_KEY.length > 0);
 
 const supabaseAdmin: SupabaseClient | null = USE_SUPABASE_ADMIN
   ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
@@ -54,6 +63,17 @@ const supabaseAdmin: SupabaseClient | null = USE_SUPABASE_ADMIN
       },
     })
   : null;
+
+// Public-key Supabase client used strictly on the server to verify user JWTs via /auth/v1/user
+const supabaseAuthVerifier: SupabaseClient | null =
+  SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY.length > 0
+    ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      })
+    : null;
 
 const SUPER_ADMIN_EMAILS = new Set(
   (process.env.SUPER_ADMIN_EMAILS || '')
@@ -277,6 +297,154 @@ function mapDbAudit(row: Record<string, unknown>): RbacAuditLog {
   };
 }
 
+function isMissingTableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; message?: unknown; details?: unknown };
+  const code = typeof e.code === 'string' ? e.code : '';
+  const msg = typeof e.message === 'string' ? e.message : '';
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('Could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
+let cachedSchemaCheck: {
+  ready: boolean;
+  notice: string | null;
+  checkedAt: number;
+} | null = null;
+
+async function probeSupabaseRbacSchema(): Promise<{
+  ready: boolean;
+  notice: string | null;
+}> {
+  if (!supabaseAdmin) {
+    return { ready: false, notice: null };
+  }
+  const now = Date.now();
+  if (cachedSchemaCheck && now - cachedSchemaCheck.checkedAt < 10_000) {
+    return {
+      ready: cachedSchemaCheck.ready,
+      notice: cachedSchemaCheck.notice,
+    };
+  }
+
+  const { error } = await supabaseAdmin
+    .from('user_profiles')
+    .select('id')
+    .limit(1);
+
+  if (!error) {
+    cachedSchemaCheck = { ready: true, notice: null, checkedAt: now };
+    return { ready: true, notice: null };
+  }
+
+  const notice = isMissingTableError(error)
+    ? 'Supabase Auth is connected, but RBAC tables are not initialized yet. Run supabase/schema.sql in Supabase SQL Editor to persist profiles, modules, and audit logs.'
+    : `Supabase database check failed (${error.code || 'DB_ERROR'}): verify SUPABASE_SERVICE_ROLE_KEY is a valid service_role secret key.`;
+
+  cachedSchemaCheck = { ready: false, notice, checkedAt: now };
+  return { ready: false, notice };
+}
+
+async function isSupabaseRbacSchemaReady(): Promise<boolean> {
+  if (!supabaseAdmin) return false;
+  const res = await probeSupabaseRbacSchema();
+  return res.ready;
+}
+
+function resolveSupabaseFallbackProfile(sbUser: {
+  id: string;
+  email?: string | null;
+  email_confirmed_at?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+}): { profile: UserAccessProfile; revoked?: boolean; error?: string } {
+  const email = (sbUser.email || '').trim().toLowerCase();
+  const emailVerified = Boolean(sbUser.email_confirmed_at);
+  const nowIso = new Date().toISOString();
+  const fullName =
+    typeof sbUser.user_metadata?.full_name === 'string' &&
+    sbUser.user_metadata.full_name.trim()
+      ? sbUser.user_metadata.full_name.trim()
+      : email.split('@')[0] || 'Operator';
+
+  const hasApprovedSuperAdmin = Array.from(localAccounts.values()).some(
+    (a) =>
+      a.profile.role === 'Super Admin' &&
+      a.profile.approvalStatus === 'approved' &&
+      a.profile.isActive,
+  );
+
+  let account = localAccounts.get(sbUser.id);
+  if (!account) {
+    const isBootstrapAdmin =
+      emailVerified && (SUPER_ADMIN_EMAILS.has(email) || !hasApprovedSuperAdmin);
+    const profile: UserAccessProfile = {
+      id: sbUser.id,
+      email,
+      fullName,
+      department: isBootstrapAdmin ? 'Executive Office' : 'Merchant Support 24/7',
+      role: isBootstrapAdmin ? 'Super Admin' : 'Merchant Support Officer',
+      approvalStatus: isBootstrapAdmin ? 'approved' : 'pending',
+      isActive: isBootstrapAdmin,
+      emailVerified,
+      individualPermissions: [],
+      moduleOverrides: {},
+      sessionVersion: 1,
+      approvedAt: isBootstrapAdmin ? nowIso : null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    account = { profile, salt: '', passwordHash: '' };
+    localAccounts.set(sbUser.id, account);
+    if (isBootstrapAdmin) {
+      localAuditLogs.unshift({
+        id: createAuditId(),
+        timestamp: nowTimestamp(),
+        actorId: sbUser.id,
+        actorEmail: email,
+        actorRole: 'Super Admin',
+        action: 'Super Admin Initialized',
+        targetUserId: sbUser.id,
+        targetLabel: `${fullName} (${email})`,
+        detail: 'First verified Supabase Super Admin profile initialized',
+      });
+    }
+  } else {
+    if (emailVerified && !account.profile.emailVerified) {
+      account.profile.emailVerified = true;
+      account.profile.updatedAt = nowIso;
+    }
+    if (
+      emailVerified &&
+      account.profile.approvalStatus === 'pending' &&
+      (SUPER_ADMIN_EMAILS.has(email) || !hasApprovedSuperAdmin)
+    ) {
+      account.profile = {
+        ...account.profile,
+        role: 'Super Admin',
+        department: 'Executive Office',
+        approvalStatus: 'approved',
+        isActive: true,
+        emailVerified: true,
+        approvedAt: nowIso,
+        updatedAt: nowIso,
+      };
+    }
+  }
+
+  if (account.profile.approvalStatus === 'approved' && !account.profile.isActive) {
+    return {
+      profile: account.profile,
+      revoked: true,
+      error: 'Your account has been disabled.',
+    };
+  }
+  return { profile: account.profile };
+}
+
 async function recordRbacAudit(entry: Omit<RbacAuditLog, 'id' | 'timestamp'>): Promise<void> {
   const fullEntry: RbacAuditLog = {
     id: createAuditId(),
@@ -284,8 +452,8 @@ async function recordRbacAudit(entry: Omit<RbacAuditLog, 'id' | 'timestamp'>): P
     ...entry,
   };
 
-  if (supabaseAdmin) {
-    await supabaseAdmin.from('rbac_audit_logs').insert({
+  if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
+    const { error } = await supabaseAdmin.from('rbac_audit_logs').insert({
       id: fullEntry.id,
       timestamp: fullEntry.timestamp,
       actor_id: fullEntry.actorId || null,
@@ -296,7 +464,7 @@ async function recordRbacAudit(entry: Omit<RbacAuditLog, 'id' | 'timestamp'>): P
       target_label: fullEntry.targetLabel,
       detail: fullEntry.detail,
     });
-    return;
+    if (!error) return;
   }
 
   localAuditLogs.unshift(fullEntry);
@@ -306,7 +474,7 @@ async function recordRbacAudit(entry: Omit<RbacAuditLog, 'id' | 'timestamp'>): P
 }
 
 async function loadModules(): Promise<ModuleConfig[]> {
-  if (supabaseAdmin) {
+  if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
     const { data, error } = await supabaseAdmin
       .from('module_configs')
       .select('*')
@@ -333,17 +501,52 @@ function extractBearerToken(req: Request): string | null {
   return token || null;
 }
 
+async function verifySupabaseUserJwt(token: string) {
+  // Prefer the project's publishable/anon verifier so a mismatched service_role key never breaks JWT verification
+  if (supabaseAuthVerifier) {
+    const res = await supabaseAuthVerifier.auth.getUser(token);
+    if (!res.error && res.data.user) {
+      return res;
+    }
+    if (supabaseAdmin) {
+      const adminRes = await supabaseAdmin.auth.getUser(token);
+      if (!adminRes.error && adminRes.data.user) {
+        return adminRes;
+      }
+    }
+    return res;
+  }
+  if (supabaseAdmin) {
+    return supabaseAdmin.auth.getUser(token);
+  }
+  return { data: { user: null }, error: new Error('Supabase Auth not configured.') };
+}
+
 async function resolveCallerProfile(
   token: string,
-): Promise<{ profile: UserAccessProfile | null; revoked?: boolean; error?: string }> {
-  if (supabaseAdmin) {
-    const { data: userData, error: userErr } = await supabaseAdmin.auth.getUser(token);
+): Promise<{
+  profile: UserAccessProfile | null;
+  revoked?: boolean;
+  error?: string;
+  statusCode?: number;
+}> {
+  if (USE_SUPABASE_AUTH) {
+    const { data: userData, error: userErr } = await verifySupabaseUserJwt(token);
     if (userErr || !userData.user) {
-      return { profile: null, error: 'Invalid or expired session token.' };
+      return {
+        profile: null,
+        statusCode: 401,
+        error: 'Invalid or expired session token.',
+      };
     }
     const sbUser = userData.user;
     const email = (sbUser.email || '').trim().toLowerCase();
     const emailVerified = Boolean(sbUser.email_confirmed_at);
+
+    // If service_role key or RBAC schema tables are not ready yet, keep login & RBAC working safely on the server
+    if (!supabaseAdmin || !(await isSupabaseRbacSchemaReady())) {
+      return resolveSupabaseFallbackProfile(sbUser);
+    }
 
     const { data: existing, error: profErr } = await supabaseAdmin
       .from('user_profiles')
@@ -352,7 +555,14 @@ async function resolveCallerProfile(
       .maybeSingle();
 
     if (profErr) {
-      return { profile: null, error: 'Failed to load user access profile.' };
+      cachedSchemaCheck = {
+        ready: false,
+        notice: isMissingTableError(profErr)
+          ? 'Supabase Auth is connected, but RBAC tables are not initialized yet. Run supabase/schema.sql in Supabase SQL Editor to persist profiles, modules, and audit logs.'
+          : 'Unable to query Supabase RBAC tables with SUPABASE_SERVICE_ROLE_KEY. Using server-side session enforcement until configured.',
+        checkedAt: Date.now(),
+      };
+      return resolveSupabaseFallbackProfile(sbUser);
     }
 
     if (!existing) {
@@ -387,17 +597,34 @@ async function resolveCallerProfile(
         approved_at: isBootstrapAdmin ? new Date().toISOString() : null,
       };
 
-      const { data: created, error: insertErr } = await supabaseAdmin
+      // Conflict-safe upsert prevents 23505 duplicate key race when login & onAuthStateChange fire together
+      const { error: upsertErr } = await supabaseAdmin
         .from('user_profiles')
-        .insert(insertPayload)
-        .select('*')
-        .single();
+        .upsert(insertPayload, { onConflict: 'id', ignoreDuplicates: true });
 
-      if (insertErr || !created) {
-        return { profile: null, error: 'Unable to initialize access profile.' };
+      if (upsertErr) {
+        return {
+          profile: null,
+          statusCode: 503,
+          error: 'Unable to initialize access profile in database.',
+        };
       }
 
-      if (isBootstrapAdmin) {
+      const { data: created, error: refetchErr } = await supabaseAdmin
+        .from('user_profiles')
+        .select('*')
+        .eq('id', sbUser.id)
+        .single();
+
+      if (refetchErr || !created) {
+        return {
+          profile: null,
+          statusCode: 503,
+          error: 'Unable to read initialized access profile.',
+        };
+      }
+
+      if (isBootstrapAdmin && (created as Record<string, unknown>).role === 'Super Admin') {
         await recordRbacAudit({
           actorId: sbUser.id,
           actorEmail: email,
@@ -412,28 +639,60 @@ async function resolveCallerProfile(
       return { profile: mapDbProfile(created as Record<string, unknown>) };
     }
 
-    // Sync email verification if user just confirmed email
+    // Sync email verification & handle first-admin bootstrap even if Postgres trigger pre-created a pending row
     let row = existing as Record<string, unknown>;
-    if (emailVerified && !row.email_verified) {
-      const shouldAutoPromote =
-        SUPER_ADMIN_EMAILS.has(email) && row.approval_status === 'pending';
-      const patch = shouldAutoPromote
-        ? {
-            email_verified: true,
-            role: 'Super Admin',
-            department: 'Executive Office',
-            approval_status: 'approved',
-            is_active: true,
-            approved_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          }
-        : {
-            email_verified: true,
-            updated_at: new Date().toISOString(),
-          };
+    let shouldAutoPromote = false;
+    if (emailVerified && row.approval_status === 'pending') {
+      if (SUPER_ADMIN_EMAILS.has(email)) {
+        shouldAutoPromote = true;
+      } else {
+        const { count } = await supabaseAdmin
+          .from('user_profiles')
+          .select('id', { count: 'exact', head: true })
+          .eq('role', 'Super Admin')
+          .eq('approval_status', 'approved')
+          .eq('is_active', true);
+        if ((count ?? 0) === 0) {
+          shouldAutoPromote = true;
+        }
+      }
+    }
+
+    if (shouldAutoPromote) {
+      const nowIso = new Date().toISOString();
+      const { data: promoted } = await supabaseAdmin
+        .from('user_profiles')
+        .update({
+          email_verified: true,
+          role: 'Super Admin',
+          department: 'Executive Office',
+          approval_status: 'approved',
+          is_active: true,
+          approved_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', sbUser.id)
+        .select('*')
+        .single();
+      if (promoted) {
+        row = promoted as Record<string, unknown>;
+        await recordRbacAudit({
+          actorId: sbUser.id,
+          actorEmail: email,
+          actorRole: 'Super Admin',
+          action: 'Super Admin Initialized',
+          targetUserId: sbUser.id,
+          targetLabel: `${String(row.full_name || email)} (${email})`,
+          detail: 'First verified Super Admin profile promoted automatically',
+        });
+      }
+    } else if (emailVerified && !row.email_verified) {
       const { data: synced } = await supabaseAdmin
         .from('user_profiles')
-        .update(patch)
+        .update({
+          email_verified: true,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', sbUser.id)
         .select('*')
         .single();
@@ -492,7 +751,7 @@ async function requireAuthenticated(
   }
   const resolved = await resolveCallerProfile(token);
   if (!resolved.profile) {
-    res.status(401).json({
+    res.status(resolved.statusCode || 401).json({
       error: resolved.error || 'Invalid or expired session.',
       revoked: Boolean(resolved.revoked),
     });
@@ -544,17 +803,22 @@ async function createServerApp() {
   });
 
   // 1. Auth Mode & First-Run Bootstrap Status
-  app.get('/api/auth/status', (_req, res) => {
+  app.get('/api/auth/status', async (_req, res) => {
+    const schemaProbe = USE_SUPABASE_AUTH
+      ? await probeSupabaseRbacSchema()
+      : { ready: true, notice: null };
     res.json({
-      mode: USE_SUPABASE_ADMIN ? 'supabase' : 'local-server',
-      requiresBootstrap: !USE_SUPABASE_ADMIN && !bootstrapClaimed && localAccounts.size === 0,
+      mode: USE_SUPABASE_AUTH ? 'supabase' : 'local-server',
+      requiresBootstrap: !USE_SUPABASE_AUTH && !bootstrapClaimed && localAccounts.size === 0,
       hasPasscodeEnv: Boolean((process.env.ADMIN_BOOTSTRAP_PASSCODE || '').trim()),
+      schemaReady: schemaProbe.ready,
+      schemaNotice: schemaProbe.notice,
     });
   });
 
   // 2. First-Run Super Admin Setup (Local Server Mode Only — atomic, locks once claimed)
   app.post('/api/auth/bootstrap', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({
         error: 'Supabase Authentication is active. Sign up and verify your email via Supabase.',
       });
@@ -634,7 +898,7 @@ async function createServerApp() {
   // 3. Public Email/Password Sign Up (Local Server Mode)
   // NEVER accepts role, department, permissions, or approvalStatus from public callers!
   app.post('/api/auth/signup', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({
         error: 'Use Supabase client authentication for sign up when Supabase is configured.',
       });
@@ -714,7 +978,7 @@ async function createServerApp() {
 
   // 4. Verify Email Token (Local Server Mode)
   app.post('/api/auth/verify-email', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Handled by Supabase email verification link.' });
       return;
     }
@@ -755,7 +1019,7 @@ async function createServerApp() {
 
   // 5. Resend Email Verification Token (Local Server Mode)
   app.post('/api/auth/resend-verification', (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Use Supabase resend endpoint.' });
       return;
     }
@@ -772,7 +1036,7 @@ async function createServerApp() {
 
   // 6. Log In (Local Server Mode)
   app.post('/api/auth/login', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Use Supabase Auth signInWithPassword.' });
       return;
     }
@@ -848,7 +1112,7 @@ async function createServerApp() {
   // 7. Log Out (Local Server Mode)
   app.post('/api/auth/logout', async (req: AuthedRequest, res) => {
     const token = extractBearerToken(req);
-    if (token && !USE_SUPABASE_ADMIN) {
+    if (token && !USE_SUPABASE_AUTH) {
       const sess = localSessions.get(token);
       if (sess) {
         const account = localAccounts.get(sess.userId);
@@ -871,7 +1135,7 @@ async function createServerApp() {
 
   // 8. Forgot Password (Local Server Mode)
   app.post('/api/auth/forgot-password', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Use Supabase resetPasswordForEmail.' });
       return;
     }
@@ -909,7 +1173,7 @@ async function createServerApp() {
 
   // 9. Complete Password Reset with One-Time Token (Local Server Mode)
   app.post('/api/auth/reset-password', async (req, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Use Supabase updateUser after recovery link.' });
       return;
     }
@@ -957,7 +1221,7 @@ async function createServerApp() {
 
   // 10. Authenticated Change Password (Local Server Mode)
   app.post('/api/auth/change-password', requireAuthenticated, async (req: AuthedRequest, res) => {
-    if (USE_SUPABASE_ADMIN) {
+    if (USE_SUPABASE_AUTH) {
       res.status(400).json({ error: 'Use Supabase auth.updateUser for password changes.' });
       return;
     }
@@ -1012,7 +1276,7 @@ async function createServerApp() {
     }
     const resolved = await resolveCallerProfile(token);
     if (!resolved.profile) {
-      res.status(401).json({
+      res.status(resolved.statusCode || 401).json({
         error: resolved.error || 'Session expired.',
         revoked: Boolean(resolved.revoked),
       });
@@ -1038,7 +1302,7 @@ async function createServerApp() {
 
   // 12. Admin Dashboard Overview (Users, Module Configs, RBAC Audit Logs)
   app.get('/api/admin/overview', requireApprovedAdmin, async (_req, res) => {
-    if (supabaseAdmin) {
+    if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
       const [usersRes, modulesRes, logsRes] = await Promise.all([
         supabaseAdmin
           .from('user_profiles')
@@ -1102,7 +1366,7 @@ async function createServerApp() {
 
     const nowIso = new Date().toISOString();
 
-    if (supabaseAdmin) {
+    if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
       const { data: existing, error: fetchErr } = await supabaseAdmin
         .from('user_profiles')
         .select('*')
@@ -1219,7 +1483,7 @@ async function createServerApp() {
 
     const nowIso = new Date().toISOString();
 
-    if (supabaseAdmin) {
+    if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
       const { data: existing } = await supabaseAdmin
         .from('user_profiles')
         .select('*')
@@ -1320,7 +1584,7 @@ async function createServerApp() {
 
     const nowIso = new Date().toISOString();
 
-    if (supabaseAdmin) {
+    if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
       const { data: existing } = await supabaseAdmin
         .from('user_profiles')
         .select('*')
@@ -1466,7 +1730,7 @@ async function createServerApp() {
 
     const nowIso = new Date().toISOString();
 
-    if (supabaseAdmin) {
+    if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
       const { data: existing } = await supabaseAdmin
         .from('user_profiles')
         .select('*')
@@ -1583,7 +1847,7 @@ async function createServerApp() {
 
       const nowIso = new Date().toISOString();
 
-      if (supabaseAdmin) {
+      if (supabaseAdmin && (await isSupabaseRbacSchemaReady())) {
         const { data: existing } = await supabaseAdmin
           .from('module_configs')
           .select('*')
@@ -1694,7 +1958,7 @@ async function createServerApp() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `[RBAC Server] Running on http://0.0.0.0:${PORT} (mode: ${USE_SUPABASE_ADMIN ? 'supabase' : 'local-server'})`,
+      `[RBAC Server] Running on http://0.0.0.0:${PORT} (mode: ${USE_SUPABASE_AUTH ? 'supabase' : 'local-server'})`,
     );
   });
 }
